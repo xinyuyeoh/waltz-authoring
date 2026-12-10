@@ -97,7 +97,10 @@
     for(const t of shuffle(p.dancers.slice())){
       if(only&&!only.has(t.id))continue;
       if(Date.now()>deadline||t.moves.length>=(minimumOnly?(p.minSteps??5):p.maxSteps))continue;
-      const trace=r.soloTrace(p,t),last=trace.steps.at(-1);
+      const trace=r.soloTrace(p,t),last=trace.steps?.at(-1);
+      // Raising the dot floor can invalidate a template prefix. It cannot
+      // be extended, but other teams and independently sampled paths can.
+      if(trace.error||trace.failure||!last)continue;
       let best=t,budget=minimumOnly?12000:350;
       const target=minimumOnly?(p.minSteps??5):p.maxSteps;
       function walk(path,dots,added){

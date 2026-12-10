@@ -32,6 +32,9 @@ async function run() {
   const a=await client('one'), b=await client('two');
   let s=await a.state();
   check(!s.bundle && s.revision===0,'测试来源为空，未使用日常出题库');
+  check(s.preferences.minDots===30,'7×7 默认红点下限为 30');
+  check((await a.send('settings',{...s.preferences,minDots:29})).status===400,'拒绝低于 30 的 7×7 生成设置');
+  check((await a.send('settings',{...s.preferences,minDots:35})).ok && (await b.state()).preferences.minDots===35,'红点下限偏好可保存');
   s=await a.act('sample',{revision:0});
   if(s.job.status!=='done') throw Error(s.job.error);
   check(s.bundle.report.proofSteps===4 && !s.approved && !s.needsRevalidation,'样题重新计算推理，不能直接导出');
@@ -153,6 +156,20 @@ async function run() {
   s=await a.act('verify',{revision:s.revision,record:s.bundle.private,recheckOptions:[]});
   check(s.job.status==='done' && recoveredOK(s) && s.approved && (await b.output(s)).ok,
     '直接验证原题也能复核并找回本地旧备选，忽略请求中自带的列表');
+  const fixed=structuredClone(s.bundle.private);
+  fixed.settings.minDots=fixed.dots.length;
+  s=await a.act('import',{revision:s.revision,record:fixed});
+  s=await a.act('verify',{revision:s.revision,record:fixed});
+  check(s.approved && (await (await b.output(s)).json()).settings.minDots===fixed.dots.length,
+    '配置导入、验证和导出均保留本题红点下限');
+  const fixedRevision=s.revision;
+  for(const [action,data] of [['adjust',{edit:{count:fixed.dots.length-1,minDots:2}}],
+    ['verify',{record:{...fixed,dots:fixed.dots.slice(1)}}],
+    ['import',{record:{...fixed,settings:{...fixed.settings,minDots:fixed.dots.length+1}}}]]){
+    s=await a.act(action,{revision:s.revision,...data});
+    check(s.job.status==='failed' && s.job.error.includes('红点下限') && s.revision===fixedRevision &&
+      s.approved && s.preferences.minDots===35 && (await b.output(s)).ok,action+' 拦截不足本题下限的操作，保留原题和独立偏好');
+  }
   log.textContent += '全部通过';
 }
 document.querySelector('#run').onclick = async e => {

@@ -8,9 +8,55 @@ const cell=(i,n)=>String.fromCharCode(65+i%n)+(Math.floor(i/n)+1),point=(p,n)=>c
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 async function api(path,data){const r=await localFetch('/api/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','x-waltz-token':token},body:JSON.stringify(data)});const out=await r.json();if(!r.ok)throw Object.assign(Error(out.error||'请求失败'),{code:out.code});return out;}
 function inferenceLimit(p=state?.bundle?.private){return p?.settings?.difficulty==='intro'?4:5;}
-function settings(){const center=$('center').value,s={size:+$('size').value,minSteps:+$('minSteps').value,maxSteps:+$('maxSteps').value,teamCount:20,clueCount:+$('clueCount').value,difficulty:$('difficulty').value,pinCenter:center!=='',disperse:$('disperse').checked,retry:false};if(center!==''&&center!=='pin')s.centerDir=+center;return s;}
-function clueLimit(){$('clueCount').max=+$('size').value===7?20:(+$('size').value)**2-1;}
-function fillSettings(s){for(const k of ['size','minSteps','maxSteps','clueCount','difficulty'])$(k).value=k==='difficulty'&&!['intro','easy','medium','hard'].includes(s[k])?'intro':(k==='minSteps'?s[k]??5:s[k]);$('center').value=s.centerDir!==undefined?String(s.centerDir):s.pinCenter?'pin':'';$('disperse').checked=s.disperse;clueLimit();}
+function settings(){const center=$('center').value,s={size:+$('size').value,minDots:+$('minDots').value,minSteps:+$('minSteps').value,maxSteps:+$('maxSteps').value,teamCount:20,clueCount:+$('clueCount').value,difficulty:$('difficulty').value,pinCenter:center!=='',disperse:$('disperse').checked,retry:false};if(center!==''&&center!=='pin')s.centerDir=+center;return s;}
+const dotFloor=size=>size===7?30:2,dotCapacity=size=>(size+1)**2;
+let generationSize;
+function generationBounds(saved){
+  const n=+$('size').value;
+  if(!Number.isInteger(n)||n<5||n>16)return;
+  const min=dotFloor(n),max=dotCapacity(n),field=$('minDots');
+  $('clueCount').max=n===7?20:n*n-1;
+  field.min=min;field.max=max;
+  if(saved||generationSize!==n)field.value=Number.isInteger(saved?.minDots)?Math.max(min,Math.min(max,saved.minDots)):min;
+  generationSize=n;
+  $('minDotsHint').textContent=`${n}×${n} 可设 ${min}–${max} 个。满足下限和推理要求后，优先选跨度大、走过不同格子多的路线。`;
+}
+// Editing obeys the loaded question's settings even after the next generation form changes.
+function adjustmentBounds(){
+  const p=state?.bundle?.private;
+  if(!p){$('targetHint').textContent='载入题目后可调整红点。';return '';}
+  const min=Math.max(dotFloor(p.size),p.settings?.minDots??0),max=dotCapacity(p.size);
+  const field=$('target'),value=+field.value;
+  field.min=min;field.max=max;
+  const valid=Number.isSafeInteger(value)&&value>=min&&value<=max;
+  const original=p.dots.length<min&&value===p.dots.length&&!pendingEdits();
+  const range=`本题调整范围为 ${min}–${max} 个。`;
+  $('targetHint').textContent=range+(original?'这道旧题仍可按原数量验证。':valid?'点红点删除，点空交点添加。':'请将目标改到范围内再重编。');
+  $('targetHint').classList.toggle('warn',!valid&&!original);
+  return valid?'':range;
+}
+function routeAverages(p){
+  const rules=createWaltzRules(p.size),values=p.dancers.map(t=>rules.routeMetrics(t));
+  const mean=key=>Number((values.reduce((sum,m)=>sum+m[key],0)/values.length).toFixed(3));
+  return {avgSpan:mean('span'),avgCells:mean('cells')};
+}
+const meanText=n=>Number.isFinite(n)?n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
+function motionRows(p){
+  const a=routeAverages(p);
+  return row('实际红点数',p.dots.length+' 个')+row('平均最大跨度',meanText(a.avgSpan)+' 格')+row('平均不同落脚格数',meanText(a.avgCells)+' 格');
+}
+function motionDetails(p,search){
+  const a=routeAverages(p);
+  let html=`<h3>当前舞步</h3><p>${p.dancers.length} 组平均最大跨度 ${meanText(a.avgSpan)} 格，平均走过 ${meanText(a.avgCells)} 个不同落脚格。每队按相距最远的两个落脚格中心计算跨度。重复落脚只计一格，双分点地不另计。</p>`;
+  if(!search)return html;
+  const {minDots,startDots,finalDots,before,after,tested,verified}=search;
+  return html+`<h3>自动出题时的路线比较</h3><p>红点下限 ${esc(minDots)} 个。在选定的盘面上尝试减点 ${esc(tested)} 次，接受 ${esc(verified)} 次。</p>
+    <table class="motion-table"><thead><tr><th>指标</th><th>初始编排</th><th>选定编排</th></tr></thead>
+    <tbody><tr><th>红点数</th><td>${esc(startDots)}</td><td>${esc(finalDots)}</td></tr>
+    <tr><th>平均最大跨度（格）</th><td>${meanText(before?.avgSpan)}</td><td>${meanText(after?.avgSpan)}</td></tr>
+    <tr><th>平均不同落脚格数</th><td>${meanText(before?.avgCells)}</td><td>${meanText(after?.avgCells)}</td></tr></tbody></table>`;
+}
+function fillSettings(s){for(const k of ['size','minSteps','maxSteps','clueCount','difficulty'])$(k).value=k==='difficulty'&&!['intro','easy','medium','hard'].includes(s[k])?'intro':(k==='minSteps'?s[k]??5:s[k]);$('center').value=s.centerDir!==undefined?String(s.centerDir):s.pinCenter?'pin':'';$('disperse').checked=s.disperse;generationBounds(s);}
 function targetPending(){if(!draft)return false;const raw=$('target').value,n=Number(raw);return raw===''||!Number.isSafeInteger(n)||n!==draft.dots.length;}
 function pendingEdits(){return dirty||targetPending();}
 function legacyDifficulty(){return !!state?.bundle&&!['intro','easy','medium','hard'].includes(state.bundle.private.settings.difficulty);}
@@ -52,7 +98,7 @@ function routeReview(){
   return {count,warning:groups?groups+'路线重复。请修改盘内行进路线后再验证。':''};
 }
 function render(){const busy=state?.job?.status==='running',b=state?.bundle,r=b?.report,pending=pendingEdits(),pendingTarget=targetPending(),legacy=legacyDifficulty(),needsRevalidation=!!state?.needsRevalidation;document.body.classList.toggle('busy',busy);$('cancel').hidden=!busy;
-  for(const id of ['generate','sample','import','adjust','approve','undo','back','clear','resetDraft','routeEdit','target','size','minSteps','maxSteps','difficulty','clueCount','center','disperse'])$(id).disabled=busy||(!draft&&['adjust','approve','back','clear','resetDraft','routeEdit','target'].includes(id));
+  for(const id of ['generate','sample','import','adjust','approve','undo','back','clear','resetDraft','routeEdit','target','size','minDots','minSteps','maxSteps','difficulty','clueCount','center','disperse'])$(id).disabled=busy||(!draft&&['adjust','approve','back','clear','resetDraft','routeEdit','target'].includes(id));
   $('portable').disabled=busy||!b||remoteStale;
   $('generate').disabled=busy||state?.solver?.ready===false;
   $('solverStatus').textContent=state?.solver?.ready?'浏览器本机求解 · 首次出题需加载计算模块':state?.solver?.message||'精确求解器状态待检查';
@@ -61,7 +107,9 @@ function render(){const busy=state?.job?.status==='running',b=state?.bundle,r=b?
   $('routeWarning').textContent=routes.warning;
   $('routeWarning').hidden=!duplicate;
   $('undo').disabled=busy||!state?.canUndo;
-  $('approve').disabled=busy||!draft||pendingTarget||legacy||remoteStale||duplicate;$('adjust').disabled=busy||!draft||legacy;
+  $('approve').disabled=busy||!draft||pendingTarget||legacy||remoteStale||duplicate;
+  const adjustmentError=adjustmentBounds();
+  $('adjust').disabled=busy||!draft||legacy||!!adjustmentError;
   const canExport=!!b&&state.approved&&confirmedRoutes&&!busy&&!legacy&&!remoteStale;
   for(const id of ['exportPrivate','exportPublic','exportAll','exportTeam','exportZip','exportStage','exportContestant'])$(id).disabled=!canExport;
   for(const id of ['proof','dance','details'])$(id).disabled=!b||busy||pending;
@@ -72,7 +120,7 @@ function render(){const busy=state?.job?.status==='running',b=state?.bundle,r=b?
   $('proof').disabled=$('proof').disabled||needsRevalidation;
   if(r){
     const routeText=confirmedRoutes?'✓ 20 组均不同':duplicate?routes.count+' 条不同，存在重复':pending?routes.count+' 条不同，待验证':'待重新验证';
-    $('results').innerHTML='<dl>'+row('完整路线查重',routeText,confirmedRoutes?'pass':'warn')+row(`前${inferenceLimit(b.private)}步唯一解`,needsRevalidation?'待新版复核':'✓ 通过',needsRevalidation?'warn':'pass')+row('精确求解',needsRevalidation?'待新版复核':r.exactSolver?.used?'已执行并独立复核':'本次为独立复核')+row('实际舞步',`${r.travel.min}–${r.travel.max} 步`)+row('开局可推',r.openingCells.length+' 格')+row('单层累计',r.singleLayerTotal+' 格')+row('红点增密',r.density?`${r.density.start} → ${r.dotCount}`:`${r.dotCount} 个`)+row('单格最多舞队',r.maxVisitors+' 组')+'</dl>'+`<div class="distribution">推理难度：${NAMES[r.level]||'待重新分档'} · 双层 ${r.depthCounts?.[2]??'未分档'} / 三层 ${r.depthCounts?.[3]??'未分档'}<br>公开箭头分布 <b> ${r.distribution.regions.join(' / ')} </b><br>最大连片 ${r.distribution.largest} 格 · 相邻 ${r.distribution.adjacent} 对<br>分散开关：${b.private.settings.disperse?'开启':'关闭'} · 总步数 ${r.travel.total}</div>`+(needsRevalidation?'<div class="warnings">以下为旧报告，尚未通过当前复核。正式导出已暂停。</div>':'')+(r.routeChanges?.length?`<div class="warnings">${r.routeChanges.length}组舞队有变化，其中入场 ${r.routeChanges.filter(t=>t.entryChanged).length}组、离场 ${r.routeChanges.filter(t=>t.exitChanged).length}组。请查看详情并重新导出路径。</div>`:'')+(pending?'<div class="warnings">以上报告属于上一份有效题，草稿尚未校验。</div>':r.warnings.length?`<div class="warnings">${r.warnings.map(esc).join('<br>')}</div>`:'');}
+    $('results').innerHTML='<dl>'+row('完整路线查重',routeText,confirmedRoutes?'pass':'warn')+row(`前${inferenceLimit(b.private)}步唯一解`,needsRevalidation?'待新版复核':'✓ 通过',needsRevalidation?'warn':'pass')+row('精确求解',needsRevalidation?'待新版复核':r.exactSolver?.used?'已执行并独立复核':'本次为独立复核')+row('实际舞步',`${r.travel.min}–${r.travel.max} 步`)+row('开局可推',r.openingCells.length+' 格')+row('单层累计',r.singleLayerTotal+' 格')+motionRows(b.private)+row('单格最多舞队',r.maxVisitors+' 组')+'</dl>'+`<div class="distribution">推理难度：${NAMES[r.level]||'待重新分档'} · 双层 ${r.depthCounts?.[2]??'未分档'} / 三层 ${r.depthCounts?.[3]??'未分档'}<br>公开箭头分布 <b> ${r.distribution.regions.join(' / ')} </b><br>最大连片 ${r.distribution.largest} 格 · 相邻 ${r.distribution.adjacent} 对<br>分散开关：${b.private.settings.disperse?'开启':'关闭'} · 总步数 ${r.travel.total}</div>`+(needsRevalidation?'<div class="warnings">以下为旧报告，尚未通过当前复核。正式导出已暂停。</div>':'')+(r.routeChanges?.length?`<div class="warnings">${r.routeChanges.length}组舞队有变化，其中入场 ${r.routeChanges.filter(t=>t.entryChanged).length}组、离场 ${r.routeChanges.filter(t=>t.exitChanged).length}组。请查看详情并重新导出路径。</div>`:'')+(pending?'<div class="warnings">以上报告属于上一份有效题，草稿尚未校验。</div>':r.warnings.length?`<div class="warnings">${r.warnings.map(esc).join('<br>')}</div>`:'');}
   const m=modifications();$('dotDraft').textContent=`${pendingTarget?'目标 '+$('target').value+' / 当前草稿 '+draft.dots.length+' 点，待调整 · ':''}${m.add.length||m.remove.length?`待加 ${m.add.length} · 待删 ${m.remove.length} · 草稿 ${draft.dots.length} 点`:'暂无点选修改'}${routeDirty?' · 路线已修改':''}`;$('dotDraft').classList.toggle('changed',pending);
   $('routeHelp').hidden=!$('routeEdit').checked;
   if($('viewHint'))$('viewHint').textContent=tab==='dots'?'交点可点选增删':$('routeEdit').checked?'点击格子续编路线':'仅出题审核可见';
@@ -130,16 +178,17 @@ function editCell(k){if(!draft||!$('routeEdit').checked||state.job?.status==='ru
   delete t.exitDir;routeDirty=true;mark();status('路线已修改，尚未验证。');}
 $('board').onclick=run(e=>{const focus=e.target.closest('[data-focus-team]');if(focus){setOverviewFocus(+focus.dataset.focusTeam);return;}const dot=e.target.closest('[data-dot]');if(dot&&tab==='dots'){if(state.job?.status==='running')return;const i=+dot.dataset.dot,at=draft.dots.indexOf(i);if(at<0)draft.dots.push(i);else draft.dots.splice(at,1);if(!targetExplicit)$('target').value=draft.dots.length;mark();return;}const c=e.target.closest('[data-cell]');if(c)editCell(+c.dataset.cell);});
 $('splits').onchange=run(e=>{if(!e.target.matches('[data-split]'))return;draft.dancers[+$('team').value].split[+e.target.dataset.split]=+e.target.value;routeDirty=true;mark();});
+$('size').oninput=()=>generationBounds();
 $('settings').onsubmit=run(async e=>{e.preventDefault();if(await saveSettings())await start('generate',{settings:settings()});});
-for(const id of ['size','minSteps','maxSteps','difficulty','clueCount','center','disperse'])$(id).onchange=run(async()=>{clueLimit();if(await saveSettings())status('生成设置已保存。现有题目与草稿保留原设置。');});
+for(const id of ['size','minDots','minSteps','maxSteps','difficulty','clueCount','center','disperse'])$(id).onchange=run(async()=>{generationBounds();if(await saveSettings())status('生成设置已保存。现有题目与草稿保留原设置。');});
 $('sample').onclick=run(()=>start('sample'));
 $('import').onclick=()=>{$('file').value='';$('file').click();};$('file').onchange=run(async()=>{const file=$('file').files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('配置文件不能超过8MB');let parsed;
   try{parsed=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}catch{throw Error('无法读取 JSON，请选择完整的配置文件。');}
   transfer=parseTransfer(parsed);
   try{await start('import',{record:transfer.base});}catch(e){transfer=null;throw e;}});
 $('approve').onclick=run(async()=>{ensure();const {warning}=routeReview();if(warning)throw Error(warning);if(targetPending())throw Error('目标红点数尚未应用，请先调整并重编');const m=modifications();if(m.add.length||m.remove.length)throw Error('红点草稿请先点击“调整并重编”，通过后再验证并使用');await start('verify',{record:draft,targetCount:+$('target').value});});
-$('target').oninput=()=>{targetExplicit=true;render();if(targetPending())status('目标数量尚未生效，请点击“调整并重编”；确认及导出已暂停。');};
-$('adjust').onclick=run(async()=>{ensure();if(routeDirty)throw Error('请先验证路线草稿，或放弃草稿后调整红点');await start('adjust',{edit:{count:+$('target').value,...modifications()}});});
+$('target').oninput=()=>{targetExplicit=true;render();if(targetPending())status(adjustmentBounds()||'目标数量尚未生效，请点击“调整并重编”。确认及导出已暂停。');};
+$('adjust').onclick=run(async()=>{ensure();const issue=adjustmentBounds();if(issue)throw Error(issue);if(routeDirty)throw Error('请先验证路线草稿，或放弃草稿后调整红点');await start('adjust',{edit:{count:+$('target').value,...modifications()}});});
 $('undo').onclick=run(async()=>{adopt(await api('undo',{revision:state.revision}),true);status(state.lastNotice||'已恢复上一份题目及原编号。请验证并使用后重新导出素材。');});
 $('resetDraft').onclick=()=>{adopt(state,true);status('已放弃草稿，恢复当前有效题。');};
 $('back').onclick=run(()=>{ensure();const t=draft.dancers[+$('team').value];if(t.points.length<=1)return;t.points.pop();t.moves.pop();t.split=t.split.slice(0,Math.floor((t.points.length-1)/3));delete t.exitDir;routeDirty=true;mark();});
@@ -382,7 +431,7 @@ function drawComparison(){
     };
   }
   const entry=entries.find(x=>x.team.id===team.id);
-  $('optionImpact').textContent='方案 '+(index+1)+' 对本队的改动为「'+entry.detail+'」。'+
+  $('optionImpact').textContent='方案 '+(index+1)+' 将'+entry.detail+'。'+
     (entries.length>1?'图上的选择只影响本队。整套选用会同时更换上方列出的 '+entries.length+' 组。':'');
   drawPicks();
 }
@@ -438,11 +487,11 @@ $('proof').onclick=()=>{
 };
 function routeChangeDetails(report){
   const changes=report.routeChanges??report.adjustment?.routeChanges;
-  if(!changes)return '<p>此旧报告尚无完整进出场变化记录。</p>';
+  if(!changes)return report.adjustment?'<p>这次调整未记录完整的进出场变化。</p>':'';
   if(!changes.length)return '<p>此次调整未改变行进、点地及进出场。</p>';
   return '<h3>舞队变化</h3>'+changes.map(t=>`<p>${String(t.id).padStart(2,'0')}号：${[t.pathChanged?'行进改变':'',t.splitChanged?'点地改变':'',t.entryChanged?'入场改变':'',t.exitChanged?'离场改变':''].filter(Boolean).join('、')}。${t.entryChanged?'入场 '+JSON.stringify(t.before.entry)+' → '+JSON.stringify(t.after.entry)+'。':''}${t.exitChanged?'离场 '+point(t.before.lastCell,state.bundle.private.size)+' '+ARROWS[t.before.exitDir]+' → '+point(t.after.lastCell,state.bundle.private.size)+' '+ARROWS[t.after.exitDir]+'。':''}</p>`).join('');
 }
-$('details').onclick=()=>{const r=state.bundle.report,d=r.density;modal('校验与增密详情',`${state.needsRevalidation?'<p class="warn">尚未通过当前版本复核；以下为旧报告，不能用于正式导出。</p>':`<p class="pass">✓ 前${inferenceLimit()}步全盘唯一解 · ✓ 全盘覆盖 · ✓ 完整舞步及进出场扫碰校验</p>`}${r.exactSolver?`<p>精确求解器：${esc(r.exactSolver.backend)} ${esc(r.exactSolver.backendVersion)}；状态 ${esc(r.exactSolver.status)}；候选 ${r.exactSolver.candidateRoutes} 条，耗时 ${r.exactSolver.wallTimeMs} 毫秒。结论仅针对本次候选池，最终题已通过独立复核。</p>`:''}<p>实际步数：${r.travel.steps.map((v,i)=>`${i+1}队 ${v}步`).join(' / ')}</p><p>${state.needsRevalidation?'旧报告':`前${inferenceLimit()}步`}证据最后引用步数：${esc(JSON.stringify(r.lastEvidenceStep))}</p><p>开局直接确定：${r.openingCells.map(i=>cell(i,state.bundle.private.size)).join('、')||'无'}</p><p>红点增密：${d?`起始 ${d.start}，最终 ${r.dotCount}，轮次 ${d.rounds}。运动阻挡 ${d.blocked??'未统计'} 位，难度约束 ${d.difficulty??'未统计'} 位，未完成 ${d.unknown??'未统计'} 位。${d.complete?'当前编排下剩余空位已逐项检查。':'存在未完成检查，不能断言无法继续加点。'}`:'本次为导入、手动编辑或独立复核，未进行自动增密；没有增密搜索过程统计。'}</p><p>替代舞步检查：${r.choreographyCheck?esc(r.choreographyCheck.summary)+' 候选路线 '+r.choreographyCheck.routeCandidates+' 条，已复核可用方案 '+r.choreographyCheck.verifiedCandidates+' 套，用时 '+r.choreographyCheck.elapsedMs+' 毫秒。':'此报告未执行主动替代检查；自动出题或红点调整后会执行。'}</p>${routeChangeDetails(r)}<p>以上是本次搜索与当前编排的结果，不代表全局数学最大值。</p><details><summary>完整校验 JSON</summary><pre>${esc(JSON.stringify(r,null,2))}</pre></details>`);};
+$('details').onclick=()=>{const r=state.bundle.report;modal('校验与舞步详情',`${state.needsRevalidation?'<p class="warn">尚未通过当前版本复核；以下为旧报告，不能用于正式导出。</p>':`<p class="pass">✓ 前${inferenceLimit()}步全盘唯一解 · ✓ 全盘覆盖 · ✓ 完整舞步及进出场扫碰校验</p>`}${r.exactSolver?`<p>精确求解器：${esc(r.exactSolver.backend)} ${esc(r.exactSolver.backendVersion)}；状态 ${esc(r.exactSolver.status)}；候选 ${r.exactSolver.candidateRoutes} 条，耗时 ${r.exactSolver.wallTimeMs} 毫秒。结论仅针对本次候选池，最终题已通过独立复核。</p>`:''}<p>实际步数：${r.travel.steps.map((v,i)=>`${i+1}队 ${v}步`).join(' / ')}</p><p>${state.needsRevalidation?'旧报告':`前${inferenceLimit()}步`}证据最后引用步数：${esc(JSON.stringify(r.lastEvidenceStep))}</p><p>开局直接确定：${r.openingCells.map(i=>cell(i,state.bundle.private.size)).join('、')||'无'}</p>${motionDetails(state.bundle.private,r.motionSearch)}<p>替代舞步检查：${r.choreographyCheck?esc(r.choreographyCheck.summary)+' 候选路线 '+r.choreographyCheck.routeCandidates+' 条，已复核可用方案 '+r.choreographyCheck.verifiedCandidates+' 套，用时 '+r.choreographyCheck.elapsedMs+' 毫秒。':'此报告未执行主动替代检查；自动出题或红点调整后会执行。'}</p>${routeChangeDetails(r)}<p>以上是本次搜索与当前编排的结果，不代表全局数学最大值。</p><details><summary>完整校验 JSON</summary><pre>${esc(JSON.stringify(r,null,2))}</pre></details>`);};
 $('dance').onclick=()=>{const p=state.bundle.private,t=p.dancers[+$('team').value],trace=createWaltzRules(p.size).submissionTrace(p,t);if(trace.failure||trace.error){status(trace.failure?.reason||trace.error,true);return;}const events=[trace.initial,...trace.steps.flatMap(s=>[s.land,s.split,s.exit].filter(Boolean))];let index=0;modal(`${String(t.id).padStart(2,'0')}号舞队 · 舞步校验`, '<p>落脚触发箭头 → 每3步双分点地 → 激光平移 → 收腿 → 离场。以下逐事件查看校验状态。</p><div class="step-strip"><button id="play">自动播放</button><button id="prevEvent">上一事件</button><button id="nextEvent">下一事件</button><span id="eventLabel"></span></div><div id="playback" class="playback-svg"></div>');
   const draw=()=>{$('eventLabel').textContent=`第 ${events[index].step} 步 · ${{start:'盘外待入场',land:'落脚及平移完成',split:'双分点地平移完成',exit:'离场'}[events[index].kind]} · ${index+1}/${events.length}`;$('playback').innerHTML=boardSVG(p,{mode:'dots',team:+$('team').value,event:events[index]});};
   $('prevEvent').onclick=()=>{index=Math.max(0,index-1);draw();};$('nextEvent').onclick=()=>{index=Math.min(events.length-1,index+1);draw();};$('play').onclick=()=>{if(playTimer){clearInterval(playTimer);playTimer=null;$('play').textContent='自动播放';}else{$('play').textContent='暂停';playTimer=setInterval(()=>{index=(index+1)%events.length;draw();},850);}};draw();};

@@ -14,12 +14,16 @@ function json(value, status = 200) {
   return new Response(JSON.stringify(value), {status, headers: {'Content-Type':'application/json; charset=utf-8'}});
 }
 function defaults() {
-  return {size:7, minSteps:10, maxSteps:15, teamCount:20, clueCount:20, difficulty:'intro',
+  return {size:7, minDots:30, minSteps:10, maxSteps:15, teamCount:20, clueCount:20, difficulty:'intro',
     pinCenter:false, disperse:false, retry:false};
 }
 function settings(input) {
   const s = {...defaults(), ...input};
   if (!Number.isInteger(s.size) || s.size < 5 || s.size > 16) fail('边长须为 5–16');
+  const floor=s.size===7?30:2, slots=(s.size+1)**2;
+  if (input?.minDots===undefined) s.minDots=floor;
+  if (!Number.isSafeInteger(s.minDots) || s.minDots<floor || s.minDots>slots)
+    fail('红点下限须为 '+floor+'–'+slots+' 的整数');
   if (s.teamCount !== 20 || !Number.isSafeInteger(s.minSteps) || !Number.isSafeInteger(s.maxSteps)
     || s.minSteps < 5 || s.maxSteps < s.minSteps) fail('舞步下限须为至少 5 的整数，且不能超过上限');
   if (!Number.isInteger(s.clueCount) || s.clueCount < 0 || s.clueCount >= s.size ** 2) fail('公开格数越界');
@@ -134,7 +138,8 @@ async function snapshot() {
   return {token:session, buildVersion:'waltz-authoring/web', sourceFingerprint:BUILD, verificationVersion:VERSION,
     solver:{ready, message:ready?'本机浏览器求解':'请使用支持 WebAssembly 和 Worker 的新版浏览器'},
     difficultyNotice:null, bundle:s.bundle, approved:s.approved && !needsRevalidation, revision:s.revision,
-    questionId:s.questionId, canUndo:!!s.history.length, preferences:s.preferences, lastNotice:s.lastNotice,
+    questionId:s.questionId, canUndo:!!s.history.length,
+    preferences:{minDots:s.preferences?.size===7?30:2,...s.preferences}, lastNotice:s.lastNotice,
     needsRevalidation, revalidationNotice:needsRevalidation?'题目需要重新复核，请点击“验证并使用”。':null, job:progress};
 }
 async function exportRecord(query, checkOnly) {
@@ -201,7 +206,7 @@ async function commit(action, before, result) {
   if (action === 'choose' && unchanged) fail('所选舞步与当前编排相同。');
   const sameVerified = (action === 'verify' || action === 'options') && unchanged && await current(before);
   if (sameVerified) {
-    for (const key of ['density','adjustment','choreographyRepair','routeChanges','exactSolver','longRouteSearch']) {
+    for (const key of ['density','adjustment','choreographyRepair','routeChanges','exactSolver','longRouteSearch','motionSearch']) {
       if (before.bundle.report[key]) result.report[key] = before.bundle.report[key];
     }
     if (action === 'verify' && before.bundle.report.choreographyCheck) result.report.choreographyCheck = before.bundle.report.choreographyCheck;
@@ -280,6 +285,9 @@ async function start(action,data) {
         for (const key of ['settings','arrows','givens']) {
           if (JSON.stringify(record?.[key]) !== JSON.stringify(s.bundle.private[key])) fail('路线校验须保留原题设置、箭头及公开格。');
         }
+        if (record.settings.minDots===undefined && record.settings.size===7 && Array.isArray(record.dots) && record.dots.length<30 &&
+            (record.dots.length!==s.bundle.private.dots.length || record.dots.some(i=>!s.bundle.private.dots.includes(i))))
+          fail('旧题可按原红点复核，调整红点时 7×7 盘面至少需要 30 个。');
       }
     }
     const saved = s.bundle?.report?.choreographyCheck?.options;

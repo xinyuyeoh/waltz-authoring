@@ -678,7 +678,10 @@ globalThis.createWaltzRules=createWaltzRules;
     for(const t of shuffle(p.dancers.slice())){
       if(only&&!only.has(t.id))continue;
       if(Date.now()>deadline||t.moves.length>=(minimumOnly?(p.minSteps??5):p.maxSteps))continue;
-      const trace=r.soloTrace(p,t),last=trace.steps.at(-1);
+      const trace=r.soloTrace(p,t),last=trace.steps?.at(-1);
+      // Raising the dot floor can invalidate a template prefix. It cannot
+      // be extended, but other teams and independently sampled paths can.
+      if(trace.error||trace.failure||!last)continue;
       let best=t,budget=minimumOnly?12000:350;
       const target=minimumOnly?(p.minSteps??5):p.maxSteps;
       function walk(path,dots,added){
@@ -3612,7 +3615,10 @@ globalThis.WaltzLevelLayouts=[
 {"size":7,"dots":[0,2,4,5,6,8,12,15,16,17,18,24,27,29,30,35,38,39,40,41,42,43,47,48],"arrows":"2013311233013132132022001301122300132323330201001","level":"intro","requiredCells":[3,5,8,10,11,14,16,17,31,33,35,38,40,45,22,47,41,1,13,19],"dispersed":false,"routes":[[[7,1],"32322303222","332"],[[0,-1],"2121230322","202"],[[7,2],"32332112332","100"],[[2,7],"0000022232","232"],[[0,-1],"21232221003","222"],[[5,7],"01003230101","223"],[[-1,4],"1121031033","320"],[[1,-1],"2322100111","220"],[[-1,3],"1121122111","220"],[[2,7],"0101032323","000"],[[1,-1],"21121012323030","0020"],[[7,0],"323232301010","0220"],[[6,7],"0000300122","222"],[[6,7],"0303332303","021"],[[7,1],"3332301011","000"],[[7,2],"3333011033","300"],[[4,7],"00110223032","020"],[[0,-1],"21123221033","022"],[[0,7],"0110120323","000"],[[2,-1],"21233221033","022"]],"long":true},
 {"size":7,"dots":[29,36,63,23,22,33,56,4,10,2,58,53,24,54,45,42,21,0,61,59,49,44,35,6,8,50,18,31,13,28,51,14,9,30,25,57,20,12,40,52,43,37,34,46,38,41,15,39,1],"arrows":"0102222220032333021221011131111131303202033330022","level":"intro","requiredCells":[0,11,16,18,20,23,26,27,32,33,34,37,39,40,41,38,43,14,21,44],"dispersed":false,"routes":[[[5,-1],"222322122","320"],[[3,-1],"23210","0"],[[4,7],"03012","2"],[[4,7],"03010101","20"],[[2,-1],"22303","0"],[[3,7],"01110","0"],[[6,-1],"22321","2"],[[3,-1],"22210330","23"],[[-1,4],"1101033","22"],[[-1,4],"11122","3"],[[2,-1],"21230","2"],[[3,-1],"212121","02"],[[-1,4],"1112332","32"],[[5,-1],"22212","3"],[[3,7],"03330","0"],[[2,-1],"22301","0"],[[-1,3],"12210003","21"],[[-1,4],"11003","2"],[[5,-1],"22210","3"],[[-1,2],"11032","2"]],"proofSteps":4},
 {"size":7,"dots":[13,49,28,36,14,38,30,39,53,18,50,9,43,35,10,34,54,42,41,22,2,33,21,15,4,25,20,51,24,40,56,8,45,23],"arrows":"0102222220032333021221011131111131303202033330022","level":"intro","requiredCells":[0,1,9,10,13,16,18,19,22,23,25,26,27,32,33,36,37,39,40,45],"dispersed":false,"routes":[[[7,0],"3232310322121","0321"],[[2,-1],"21231032303","200"],[[5,-1],"21232123311","220"],[[5,-1],"2212330222212","2220"],[[7,5],"3320012233","020"],[[3,-1],"22231012121","320"],[[3,-1],"2322300223","323"],[[3,7],"01102330101001","0033"],[[4,-1],"22113332333","000"],[[2,-1],"22332130110","020"],[[-1,4],"11110121122","022"],[[-1,4],"1112332012","320"],[[3,-1],"2221032100","320"],[[-1,3],"1222011233","200"],[[-1,3],"1011033200","202"],[[4,7],"00233330110323","0000"],[[-1,5],"1121300300","022"],[[2,7],"0310101221","010"],[[2,7],"001230331001000","20010"],[[7,4],"3312303011","210"]],"proofSteps":4,"long":true,"exact":true},
-{"size":7,"dots":[52,44,43,35,13,63,54,49,20,45,9,61,46,42,1,6,0,33,29,51,38,22,41,31,39,23,25,56,21,12,24,59,37,15,57,36,53,28,14],"arrows":"0102222220032333021221011131111131303202033330022","level":"intro","requiredCells":[4,7,8,11,13,17,18,20,23,24,26,31,32,33,34,37,39,40,41,47],"dispersed":false,"routes":[[[1,7],"0300122032","222"],[[4,7],"03012030111","230"],[[4,-1],"2322032121101","3023"],[[-1,4],"1102122303","222"],[[7,0],"3223320121","220"],[[3,-1],"2121333011","030"],[[3,7],"0111003221","020"],[[6,-1],"223220122322","2320"],[[2,-1],"23112123010","020"],[[2,-1],"2322012332","032"],[[3,7],"01102330332","003"],[[3,7],"003021210103212","22020"],[[-1,4],"1111232032","323"],[[-1,1],"12123001223","222"],[[-1,0],"1111212030","022"],[[5,-1],"22232012321210","3222"],[[2,-1],"223021121032111","00032"],[[-1,5],"1010132322","322"],[[-1,2],"10102223000","202"],[[-1,3],"12210021233","232"]],"proofSteps":4,"long":true,"exact":true}
+{"size":7,"dots":[52,44,43,35,13,63,54,49,20,45,9,61,46,42,1,6,0,33,29,51,38,22,41,31,39,23,25,56,21,12,24,59,37,15,57,36,53,28,14],"arrows":"0102222220032333021221011131111131303202033330022","level":"intro","requiredCells":[4,7,8,11,13,17,18,20,23,24,26,31,32,33,34,37,39,40,41,47],"dispersed":false,"routes":[[[1,7],"0300122032","222"],[[4,7],"03012030111","230"],[[4,-1],"2322032121101","3023"],[[-1,4],"1102122303","222"],[[7,0],"3223320121","220"],[[3,-1],"2121333011","030"],[[3,7],"0111003221","020"],[[6,-1],"223220122322","2320"],[[2,-1],"23112123010","020"],[[2,-1],"2322012332","032"],[[3,7],"01102330332","003"],[[3,7],"003021210103212","22020"],[[-1,4],"1111232032","323"],[[-1,1],"12123001223","222"],[[-1,0],"1111212030","022"],[[5,-1],"22232012321210","3222"],[[2,-1],"223021121032111","00032"],[[-1,5],"1010132322","322"],[[-1,2],"10102223000","202"],[[-1,3],"12210021233","232"]],"proofSteps":4,"long":true,"exact":true},
+{"size":7,"dots":[2,41,27,12,49,24,1,19,22,4,55,60,40,11,52,37,46,42,50,23,10,33,0,39,43,54,36,16,21,25],"arrows":"0022031002103203221111122313130220331203233102303","level":"intro","requiredCells":[0,1,6,12,17,18,23,24,25,27,30,32,35,38,41,46],"dispersed":false,"routes":[[[-1,3],"12213000100","220"],[[6,7],"0030000033","200"],[[1,7],"0032100322","222"],[[7,3],"3022330323332","2002"],[[7,3],"33123030110","210"],[[7,3],"33030113221","102"],[[3,-1],"23220101112","330"],[[-1,4],"1013000111","020"],[[2,7],"0301210333","202"],[[2,7],"00211010322","030"],[[-1,3],"1001201233","200"],[[3,-1],"23122103330","021"],[[2,-1],"2223001230","101"],[[7,2],"3300323111","200"],[[3,7],"0100230333","111"],[[3,7],"01002330122","010"],[[2,7],"01013303232","222"],[[7,2],"33003231110","002"],[[7,3],"3330212232","100"],[[2,-1],"2123233100","001"]],"proofSteps":4,"long":true,"exact":true},
+{"size":7,"dots":[50,10,54,57,41,0,63,55,34,13,17,45,7,4,40,9,35,20,46,1,19,61,36,52,58,56,49,39,16,21,11,60,25,28],"arrows":"1132213123230001331021021320200002012322011132002","level":"intro","requiredCells":[5,9,12,14,16,18,19,20,24,26,29,32,33,39,41,44],"dispersed":false,"routes":[[[-1,6],"11003021221","020"],[[5,7],"00123010301","222"],[[-1,4],"1212133011033","0000"],[[2,7],"0001230122","112"],[[-1,0],"11222301100","020"],[[-1,1],"10132112300","002"],[[7,1],"33323321000","100"],[[7,2],"3303200121","303"],[[3,7],"0100132211","000"],[[3,7],"0110022100","022"],[[2,-1],"22311212332122","0002"],[[-1,3],"1021003210103","2020"],[[-1,6],"101301123030","0002"],[[7,3],"33030211222","132"],[[-1,1],"12102123223","102"],[[5,-1],"21203212321","212"],[[3,-1],"2222122211","320"],[[5,-1],"23212220001","022"],[[3,7],"03011110000","312"],[[7,3],"3321333212101","1002"]],"proofSteps":4,"long":true,"exact":true},
+{"size":7,"dots":[17,22,49,8,10,7,56,23,57,26,19,46,21,13,42,63,18,39,2,14,27,37,50,20,15,29,40,35,4,28,33,16,0,9,59,5,45,30,52,32,12,36],"arrows":"2232122231123200130003312033131020311331123211310","level":"intro","requiredCells":[4,7,9,14,19,24,27,29,30,31,33,39,40,43,45,47],"dispersed":false,"routes":[[[-1,2],"11123012330","330"],[[6,-1],"22302332100","202"],[[6,-1],"22330221003","212"],[[1,-1],"2113230322","022"],[[7,2],"33023333001","302"],[[7,6],"30303112321","111"],[[0,-1],"21201223010","222"],[[-1,3],"1012133011033","1032"],[[-1,3],"12132123012","202"],[[-1,3],"1221133211","200"],[[4,7],"00312300322","002"],[[3,-1],"213211032121","0202"],[[3,7],"01011332333","010"],[[-1,5],"11230121012","000"],[[7,5],"30303002232333","1200"],[[5,-1],"2323231010","330"],[[3,7],"0102301011","303"],[[4,7],"0030211233","100"],[[7,3],"33321321210","110"],[[7,4],"33220010301","123"]],"proofSteps":4,"long":true,"exact":true}
 ];
 
 ;
@@ -5074,6 +5080,285 @@ var require_browser_utils = __commonJS({
   }
 });
 
+// src/base/core/floor-search.cjs
+var require_floor_search = __commonJS({
+  "src/base/core/floor-search.cjs"(exports, module) {
+    "use strict";
+    function neighbors(i, width) {
+      return [i % width ? i - 1 : -1, (i + 1) % width ? i + 1 : -1, i - width, i + width];
+    }
+    function links(dots, width) {
+      const set = new Set(dots);
+      return (i) => neighbors(i, width).reduce((n, j) => n + Number(set.has(j)), 0);
+    }
+    function motionStats(p) {
+      const r = require_core().engine.createWaltzRules(p.size);
+      const stats = p.dancers.map((t) => r.routeMetrics(t)), n = stats.length;
+      const total = (k) => stats.reduce((a, m) => a + m[k], 0);
+      const minimum = Math.min(...stats.map((m) => m.score));
+      return {
+        avgSpan: +(total("span") / n).toFixed(3),
+        avgCells: total("cells") / n,
+        minimum,
+        score: total("score") + 3 * minimum
+      };
+    }
+    function better(a, b) {
+      return a.score > b.score || a.score === b.score && (a.avgSpan > b.avgSpan || a.avgSpan === b.avgSpan && a.avgCells > b.avgCells);
+    }
+    function reachFloor(board, minDots, deadline) {
+      if (board.dots.length >= minDots) return board;
+      const { WaltzDots: D, WaltzShort: S } = require_core().engine;
+      const width = board.size + 1, dots = board.dots.slice();
+      const free = S.shuffle(Array.from({ length: width * width }, (_, i) => i).filter((i) => !dots.includes(i)));
+      while (dots.length < minDots && free.length) {
+        const degree = links(dots, width);
+        free.sort((a, b) => degree(a) - degree(b));
+        let j = 0;
+        for (let k = 0; k < free.length && Date.now() < deadline; k++) {
+          if (D.safe(board, [...dots, free[k]])) {
+            j = k;
+            break;
+          }
+        }
+        dots.push(free.splice(j, 1)[0]);
+      }
+      return { ...board, dots };
+    }
+    function openFloor(bundle, deadline, onProgress = () => {
+    }) {
+      const api2 = require_core(), { WaltzShort: S } = api2.engine;
+      const initial = bundle.private, s = initial.settings, width = s.size + 1;
+      const minimum = s.minDots, opening = bundle.report.openingCells.length;
+      let best = bundle, tested = 0, verified = 0;
+      if (initial.dots.length <= minimum) return { bundle, tested, verified };
+      onProgress("\u6B63\u5728\u5C1D\u8BD5\u51CF\u5C11\u963B\u6321\uFF0C\u4FDD\u7559\u5F00\u5C40\u63A8\u7406\u548C\u539F\u96BE\u5EA6\uFF0C\u7EA2\u70B9\u4E0D\u5C11\u4E8E " + minimum + " \u4E2A\u2026");
+      const remaining = S.shuffle(initial.dots.slice());
+      function attempt(drop) {
+        if (!drop.length || Date.now() >= deadline) return;
+        const p = best.private, dots = p.dots.filter((i) => !drop.includes(i));
+        if (dots.length < minimum || dots.length === p.dots.length) return;
+        tested++;
+        try {
+          const out = api2.compile(s, { ...p, dots });
+          if (out.report.openingCells.length >= opening) {
+            best = out;
+            verified++;
+            return;
+          }
+        } catch {
+        }
+        if (drop.length > 1) {
+          const mid = Math.floor(drop.length / 2);
+          attempt(drop.slice(0, mid));
+          attempt(drop.slice(mid));
+        }
+      }
+      while (remaining.length && best.private.dots.length > minimum && Date.now() < deadline) {
+        const degree = links(best.private.dots, width);
+        remaining.sort((a, b) => degree(b) - degree(a));
+        attempt(remaining.splice(0, Math.min(3, best.private.dots.length - minimum)));
+      }
+      return { bundle: best, tested, verified };
+    }
+    function preferBest(bundle, check) {
+      const api2 = require_core(), base = bundle.private, cast = base.dancers;
+      const r = api2.engine.createWaltzRules(base.size);
+      const candidates = [cast, ...check.options.map((o) => {
+        const next = cast.slice();
+        for (const t of o.changes) next[t.id - 1] = t;
+        return next;
+      })];
+      let top = cast, stats = motionStats(base);
+      for (const dancers of candidates.slice(1)) {
+        const next = motionStats({ ...base, dancers });
+        if (better(next, stats)) {
+          top = dancers;
+          stats = next;
+        }
+      }
+      if (top === cast) return { bundle, check };
+      const out = api2.compile(base.settings, { ...base, dancers: top });
+      const selected = out.private.dancers;
+      const movement = (t) => JSON.stringify([t.points, t.split, t.exitDir]);
+      const scores = selected.map((t) => r.routeMetrics(t).score), keys = selected.map(movement);
+      const options = candidates.filter((ts) => ts !== top).map((ts) => {
+        const changes2 = ts.filter((t, i) => movement(t) !== keys[i]);
+        const gain = changes2.reduce((n, t) => n + r.routeMetrics(t).score - scores[t.id - 1], 0);
+        return { changes: changes2, gain };
+      }).sort((a, b) => b.gain - a.gain || a.changes.length - b.changes.length);
+      const alternativeRoutes = options[0].changes;
+      return { bundle: out, check: { ...check, options, alternativeRoutes, changedTeams: alternativeRoutes.map((t) => t.id) } };
+    }
+    module.exports = { motionStats, better, reachFloor, openFloor, preferBest };
+  }
+});
+
+// src/base/core/motion.cjs
+var require_motion = __commonJS({
+  "src/base/core/motion.cjs"(exports, module) {
+    "use strict";
+    var compare = (a, b) => b.score - a.score || b.span - a.span || b.cells - a.cells;
+    var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    function rank(rows) {
+      let score = 0, minimum = Infinity, span = 0, cells = 0;
+      for (const t of rows) {
+        score += t.score;
+        minimum = Math.min(minimum, t.score);
+        span += t.span;
+        cells += t.cells;
+      }
+      return { score: score + 3 * minimum, span, cells };
+    }
+    function collect(p, r, I, bits, deadline) {
+      const bit = ([x, y]) => bits[y * p.size + x];
+      function row(t, mask) {
+        const m = r.routeMetrics(t);
+        return { t, mask, key: r.routeKey(t), score: m.score, span: Math.round(10 * m.span), cells: m.cells };
+      }
+      function footprint(t) {
+        let mask = 0n;
+        for (const q of t.points.slice(1)) mask |= bit(q);
+        t.split.forEach((axis, i) => {
+          for (const q of r.splitFeet(t.points[3 * i + 3], axis)) mask |= bit(q);
+        });
+        return mask;
+      }
+      const initial = p.dancers.map((t) => row(t, footprint(t)));
+      const prefixes = p.dancers.map((t) => I.observed(t, p));
+      const masks = prefixes.map(footprint);
+      const full = bits.reduce((m, b) => masks.filter((x) => x & b).length === I.maxVisitors ? m | b : m, 0n);
+      const pools = initial.map((a) => /* @__PURE__ */ new Map([[a.key + "/" + a.mask, a]]));
+      const fronts = prefixes.map((t, i) => {
+        const last = r.submissionTrace(p, t).steps.at(-1);
+        return [{ t, mask: masks[i], dots: new Set((last.split ?? last.land).dots) }];
+      });
+      for (let n = I.proofLimit(p); n <= p.maxSteps && fronts.some((q) => q.length); n++) {
+        for (let i = 0; i < fronts.length; i++) {
+          const next = [], forbidden = full & ~masks[i], prior = initial[i].t.exitDir;
+          for (const { t, mask, dots } of fronts[i]) {
+            if (Date.now() >= deadline) return { initial, pools };
+            const at = t.points.at(-1);
+            const exits = n >= p.minSteps ? r.ports(at, dots) : [];
+            if (exits.length) {
+              const candidate = row({ ...t, exitDir: exits.includes(prior) ? prior : exits[0] }, mask);
+              const key = candidate.key + "/" + mask;
+              if (!pools[i].has(key)) pools[i].set(key, candidate);
+            }
+            if (n === p.maxSteps) continue;
+            for (let d = 0; d < 4; d++) {
+              const land = r.land(p, dots, at, d);
+              if (land.reason || bit(land.dest) & forbidden) continue;
+              const points = [...t.points, land.dest];
+              if (I.pacingError(points)) continue;
+              for (const axis of (n + 1) % 3 ? [null] : [0, 1, 2, 3]) {
+                const step = axis === null ? land : r.pointSplit(p, land.dots, land.dest, axis);
+                if (step.reason) continue;
+                let visited = mask | bit(land.dest);
+                if (axis !== null) for (const q of r.splitFeet(land.dest, axis)) visited |= bit(q);
+                if (visited & forbidden) continue;
+                const team = { id: t.id, points, moves: [...t.moves, d], split: axis === null ? t.split : [...t.split, axis] };
+                next.push({ t: team, mask: visited, dots: step.dots, ...r.routeMetrics(team) });
+              }
+            }
+          }
+          next.sort(compare);
+          const endpoints = /* @__PURE__ */ new Set(), wide = [], rest = [];
+          for (const a of next) {
+            const q = bit(a.t.points.at(-1));
+            (endpoints.has(q) ? rest : wide).push(a);
+            endpoints.add(q);
+          }
+          fronts[i] = wide.concat(rest).slice(0, 80);
+        }
+      }
+      return { initial, pools };
+    }
+    function exchange(current, pools, bits, limit, deadline) {
+      const owners = new Map(current.map((a, i) => [a.key, i]));
+      const load = Array(limit + 1).fill(0n);
+      for (const b of bits) load[current.filter((a) => a.mask & b).length] |= b;
+      const choices = pools.map((pool, i) => pool.filter((a) => a !== current[i]).map((a) => {
+        const add = a.mask & ~current[i].mask, drop = current[i].mask & ~a.mask;
+        const owner = owners.get(a.key);
+        return {
+          a,
+          add,
+          drop,
+          needDrop: add & load[limit],
+          needAdd: drop & load[1],
+          conflict: owner !== void 0 && owner !== i ? owner : -1
+        };
+      }));
+      let best = current, value = rank(current);
+      function consider(i, a, j, b) {
+        const rows = current.slice();
+        rows[i] = a;
+        if (b) rows[j] = b;
+        const score = rank(rows);
+        if (compare(score, value) < 0) {
+          best = rows;
+          value = score;
+        }
+      }
+      for (let i = 0; i < current.length; i++) {
+        for (const a of choices[i]) {
+          if (a.conflict >= 0 || a.needAdd || a.needDrop) continue;
+          consider(i, a.a);
+          break;
+        }
+      }
+      if (best !== current) return best;
+      for (let i = 0; i < current.length; i++) for (let j = i + 1; j < current.length; j++) {
+        for (const a of choices[i]) {
+          if (Date.now() >= deadline) return best;
+          if (a.conflict >= 0 && a.conflict !== j || a.needDrop & ~current[j].mask || a.needAdd & current[j].mask) continue;
+          for (const b of choices[j]) {
+            if (b.conflict >= 0 && b.conflict !== i || a.a.key === b.a.key) continue;
+            if (a.needDrop & ~b.drop || b.needDrop & ~a.drop || a.needAdd & ~b.add || b.needAdd & ~a.add) continue;
+            if (a.add & b.add & load[limit - 1] || a.drop & b.drop & load[2]) continue;
+            consider(i, a.a, j, b.a);
+            break;
+          }
+        }
+      }
+      return best;
+    }
+    function optimize(bundle, deadline, onProgress = () => {
+    }) {
+      const api2 = require_core(), I = api2.engine.WaltzInference;
+      const original = bundle.private, s = api2.settings(original.settings), p = { ...original, ...s };
+      const alternatives = [original.dancers], start = Date.now(), budget = deadline - start;
+      if (budget <= 0 || s.maxSteps <= I.proofLimit(s)) return { bundle, alternatives };
+      onProgress("\u6B63\u5728\u4FDD\u7559\u63A8\u7406\u821E\u6B65\uFF0C\u5BFB\u627E\u843D\u811A\u66F4\u5206\u6563\u3001\u79FB\u52A8\u8DE8\u5EA6\u66F4\u5927\u7684\u8DEF\u7EBF\u2026");
+      const r = api2.engine.createWaltzRules(s.size);
+      const bits = Array.from({ length: s.size * s.size }, (_, i) => 1n << BigInt(i));
+      const { initial, pools } = collect(p, r, I, bits, start + budget * 0.57);
+      const sorted = pools.map((pool) => [...pool.values()].sort(compare));
+      const until = deadline - Math.min(120, budget * 0.14);
+      let current = initial;
+      while (Date.now() < until) {
+        const next = exchange(current, sorted, bits, I.maxVisitors, until);
+        if (next === current) break;
+        if (current !== initial) alternatives.push(current.map((a) => a.t));
+        current = next;
+      }
+      if (current !== initial) {
+        try {
+          const candidate = api2.compile(original.settings, { ...original, dancers: current.map((a) => a.t) });
+          const q = candidate.private;
+          if (same(q.dots, original.dots) && same(q.givens, original.givens) && same(q.arrows, original.arrows) && q.dancers.every((t, i) => same(I.observed(t, s), I.observed(original.dancers[i], s)) && same(t, current[i].t)) && compare(rank(current), rank(initial)) < 0) {
+            return { bundle: candidate, alternatives };
+          }
+        } catch {
+        }
+      }
+      return { bundle, alternatives };
+    }
+    module.exports = { optimize };
+  }
+});
+
 // src/base/core/route-changes.cjs
 var require_route_changes = __commonJS({
   "src/base/core/route-changes.cjs"(exports, module) {
@@ -5301,6 +5586,20 @@ var require_exact = __commonJS({
       const api2 = require_core(), { WaltzInference: I, WaltzLong: Long, WaltzShort: S } = api2.engine, r = api2.engine.createWaltzRules(config.size);
       const p = { ...board, difficulty: config.difficulty, minSteps: config.minSteps, maxSteps: config.maxSteps }, teams = [], seen = /* @__PURE__ */ new Set();
       let certifiedPrefix = false;
+      if (config.difficulty === "intro" && p.givens?.length < config.clueCount) {
+        const G = api2.engine.WaltzGraded, cells = p.givens.map(([i]) => i), center = I.centerIndex(config.size);
+        if (config.pinCenter && !cells.includes(center)) cells.push(center);
+        const direct = new Set(G.opening(p).direct.map((x) => x.cell));
+        while (cells.length < config.clueCount) {
+          const choices = S.shuffle(Array.from({ length: config.size ** 2 }, (_, i) => i).filter((i) => !cells.includes(i)));
+          const cost = (i) => {
+            const d = G.distribution(config.size, [...cells, i], config.clueCount);
+            return Number(direct.has(i)) * 1e3 + (config.disperse ? 100 * d.excess + d.crowd : 0);
+          };
+          cells.push(choices.sort((a, b) => cost(a) - cost(b))[0]);
+        }
+        p.givens = cells.map((i) => [i, p.arrows[i]]);
+      }
       if (config.difficulty !== "intro" && p.givens?.length <= config.clueCount) {
         const cells = p.givens.map(([i]) => i), known = new Set(cells);
         const direct = S.shuffle([...api2.engine.WaltzGraded.planner(p).single(cells).rounds.keys()]);
@@ -5331,6 +5630,11 @@ var require_exact = __commonJS({
         teams.push({ ...t, exitDir: exits.includes(t.exitDir) ? t.exitDir : exits[0] });
       }
       p.dancers.forEach(add);
+      let validSeed = false;
+      if (teams.length === 20 && p.givens?.length === config.clueCount && (!config.pinCenter || p.givens.some(([i]) => i === I.centerIndex(config.size)))) {
+        const valid = I.verify(p, config.difficulty, Math.min(deadline, Date.now() + 1500)).puzzle;
+        validSeed = !!valid && same(Array.from(valid.arrows), Array.from(p.arrows));
+      }
       const prefixes = p.dancers.map((t) => I.observed(t, p));
       for (const t of S.shuffle(p.dancers.slice())) {
         if (Date.now() >= deadline) break;
@@ -5353,11 +5657,10 @@ var require_exact = __commonJS({
         return { team, cells, score: r.routeMetrics(team).score };
       });
       let hints;
-      if (p.givens?.length === config.clueCount && (!config.pinCenter || p.givens.some(([i]) => i === I.centerIndex(config.size)))) {
+      if (validSeed) {
         const indices = p.dancers.map((t) => lookup.get(JSON.stringify([t.points, t.split])));
         if (indices.every((i) => i !== void 0) && new Set(indices).size === 20) {
-          const valid = I.verify({ ...p, minSteps: config.minSteps, maxSteps: config.maxSteps }, config.difficulty, Math.min(deadline, Date.now() + 1500)).puzzle;
-          if (valid && same(Array.from(valid.arrows), Array.from(p.arrows))) hints = { selectedRows: indices, publicCells: p.givens.map(([i]) => i) };
+          hints = { selectedRows: indices, publicCells: p.givens.map(([i]) => i) };
         }
       }
       let fixed = {};
@@ -5376,30 +5679,68 @@ var require_exact = __commonJS({
       let layouts = L.filter((l) => l.size === s.size && l.level === s.difficulty);
       if (!layouts.length) layouts = L.filter((l) => l.size === s.size);
       const compatible = (l) => l.routes.every((t) => t[1].length >= s.minSteps && t[1].length <= s.maxSteps);
-      const prioritized = S.shuffle(layouts.slice()).sort((a, b) => Number(b.proofSteps === scope) - Number(a.proofSteps === scope) || Number(compatible(b)) - Number(compatible(a)) || Number(b.exact === true) - Number(a.exact === true) || Math.abs(a.requiredCells.length - s.clueCount) - Math.abs(b.requiredCells.length - s.clueCount));
+      const F = require_floor_search(), M = require_motion(), C = require_choreography();
+      const shortfall = (l) => Math.max(0, s.minDots - l.dots.length);
+      const prioritized = S.shuffle(layouts.slice()).sort((a, b) => Number(b.proofSteps === scope) - Number(a.proofSteps === scope) || Number(compatible(b)) - Number(compatible(a)) || Number(b.exact === true) - Number(a.exact === true) || shortfall(a) - shortfall(b) || (s.difficulty === "intro" ? Number(a.requiredCells.length > s.clueCount) - Number(b.requiredCells.length > s.clueCount) : 0) || Math.abs(a.requiredCells.length - s.clueCount) - Math.abs(b.requiredCells.length - s.clueCount));
       const attempts = [];
-      let lastReason = "\u5019\u9009\u4E0D\u8DB3", boardAttempts = 0;
-      for (const layout of prioritized.slice(0, 10)) {
-        if (Date.now() >= deadline - 2500) break;
+      let lastReason = "\u5019\u9009\u4E0D\u8DB3", boardAttempts = 0, winner = null, until = deadline, feasible = 0;
+      const seeds = [];
+      for (const layout of prioritized) {
+        if (layout.dots.length > s.minDots + 8 && s.minSteps >= 10 && !compatible(layout)) seeds.push({ layout, thin: true });
+        seeds.push({ layout, thin: false });
+      }
+      for (const { layout, thin } of seeds) {
+        if (Date.now() >= until - 1500 || boardAttempts >= 16 || feasible >= 2) break;
         if (options.signal?.aborted) throw Object.assign(Error("\u5DF2\u53D6\u6D88"), { code: "SOLVER_CANCELLED" });
-        const transform = randomInt(8), p = S.transform(layout, transform % 4, transform >= 4);
+        let p;
+        for (const transform of S.shuffle([0, 1, 2, 3, 4, 5, 6, 7])) {
+          const q = S.transform(layout, transform % 4, transform >= 4);
+          if (s.centerDir === void 0 || q.arrows[I.centerIndex(s.size)] === s.centerDir) {
+            p = q;
+            break;
+          }
+        }
+        if (!p) continue;
+        if (thin) p.dots = S.shuffle(p.dots.slice()).slice(0, Math.ceil((s.minDots + p.dots.length) / 2));
+        p = F.reachFloor(p, s.minDots, Math.min(until, Date.now() + 220));
         p.givens = p.requiredCells.map((i) => [i, p.arrows[i]]);
-        if (s.centerDir !== void 0 && p.arrows[I.centerIndex(s.size)] !== s.centerDir) continue;
         boardAttempts++;
-        onProgress(`\u6B63\u5728\u51C6\u5907\u7B2C${boardAttempts}\u7EC4\u5B8C\u6574\u821E\u6B65\u5019\u9009\uFF1B\u672C\u96BE\u5EA6\u4EC5\u4F7F\u7528\u524D${scope}\u6B65\u63A8\u7406\u2026`);
-        const input = prepare(s, p, Math.min(deadline - 1500, Date.now() + 6e3));
+        onProgress((winner ? "\u5DF2\u6709\u5408\u683C\u9898\uFF0C\u7EE7\u7EED\u6BD4\u8F83\u5176\u4ED6\u76D8\u9762\u3002" : "") + "\u6B63\u5728\u68C0\u67E5\u7B2C " + boardAttempts + " \u4E2A\u76D8\u9762\uFF0C" + p.dots.length + " \u4E2A\u7EA2\u70B9\uFF0C\u524D " + scope + " \u6B65\u63A8\u7406\u3002");
+        let input;
+        try {
+          input = prepare(s, p, Math.min(until - 700, Date.now() + 6e3));
+        } catch (e) {
+          if (!winner) throw e;
+          onProgress("\u989D\u5916\u76D8\u9762\u672A\u80FD\u5B8C\u6210\u6BD4\u8F83\uFF0C\u4FDD\u7559\u5DF2\u590D\u6838\u7684\u7F16\u6392\u3002");
+          break;
+        }
         if (input.rows.length < 20) {
           attempts.push({ candidateRoutes: input.rows.length, status: "INSUFFICIENT_POOL" });
           continue;
         }
         const exclusions = [];
         input.routeExclusions = input.hints ? [input.hints.selectedRows] : [];
-        for (let retry = 0; retry < 5 && Date.now() < deadline - 1500; retry++) {
+        for (let retry = 0; retry < 5 && Date.now() < until - 400; retry++) {
           input.exclusions = exclusions;
-          input.maxTimeSeconds = Math.max(0.1, Math.min(options.perSolveSeconds ?? 30, (deadline - Date.now() - 1200) / 1e3));
-          onProgress(`\u7CBE\u786E\u8054\u5408\u6C42\u89E3\uFF1A${input.rows.length}\u6761\u5B8C\u6574\u8DEF\u7EBF\uFF0C\u9009\u62E920\u961F\u548C${s.clueCount}\u4E2A\u516C\u5F00\u683C\uFF1B\u524D${scope}\u6B65\u63A8\u7406\u3002`);
-          const result = await solve(input);
+          input.maxTimeSeconds = Math.max(0.1, Math.min(options.perSolveSeconds ?? 30, winner ? 4 : 30, (until - Date.now() - 300) / 1e3));
+          const canKeepProof = s.difficulty === "intro" && input.hints && !input.fixedFamilyCounts;
+          if (canKeepProof) input.maxTimeSeconds = Math.min(4, input.maxTimeSeconds);
+          onProgress("\u7CBE\u786E\u8054\u5408\u6C42\u89E3\uFF0C\u6BD4\u8F83 " + input.rows.length + " \u6761\u5B8C\u6574\u8DEF\u7EBF\u7684\u8DE8\u5EA6\u548C\u4E0D\u540C\u843D\u811A\u683C\u6570\uFF0C\u9009\u62E9 20 \u961F\u548C " + s.clueCount + " \u4E2A\u516C\u5F00\u683C\u3002");
+          let result;
+          try {
+            result = await solve(input);
+          } catch (e) {
+            if (!winner || e.code === "SOLVER_CANCELLED" || options.signal?.aborted) throw e;
+            break;
+          }
           attempts.push({ ...result.solver });
+          if (!result.selection && canKeepProof) {
+            const chosen = new Set(input.hints.selectedRows);
+            input.fixedPublicCells = input.hints.publicCells;
+            input.fixedFamilyCounts = Object.fromEntries(input.families.map((f, j) => [j, f.rows.filter((i) => chosen.has(i)).length]));
+            onProgress("\u4FDD\u7559\u5DF2\u590D\u6838\u7684\u524D\u56DB\u6B65\u548C\u516C\u5F00\u683C\uFF0C\u7EE7\u7EED\u6BD4\u8F83\u5404\u961F\u540E\u7EED\u821E\u6B65\u3002");
+            continue;
+          }
           if (!result.selection && input.routeExclusions.length && result.solver.status === "INFEASIBLE") {
             input.routeExclusions = [];
             onProgress("\u5DF2\u68C0\u67E5\u53EF\u66FF\u4EE3\u5B8C\u6574\u8DEF\u7EBF\uFF0C\u5F53\u524D\u6C60\u672A\u627E\u5230\u65B0\u7EC4\u5408\uFF0C\u7EE7\u7EED\u590D\u6838\u53EF\u884C\u7F16\u6392\u2026");
@@ -5415,22 +5756,34 @@ var require_exact = __commonJS({
             const dancersFor = (indices) => indices.map((j, i) => ({ ...input.rows[j].team, id: i + 1 }));
             const candidate = { ...p, dancers: dancersFor(selectedRows), givens: publicCells.map((i) => [i, p.arrows[i]]) };
             onProgress(`\u5DF2\u53D6\u5F97\u7CBE\u786E\u7F16\u6392\uFF0C\u6B63\u5728\u72EC\u7ACB\u590D\u6838\u524D${scope}\u6B65\u552F\u4E00\u89E3\u3001${s.difficulty}\u96BE\u5EA6\u548C\u5B8C\u6574\u6FC0\u5149\u53D8\u5316\u2026`);
-            let out = api2.compile(s, candidate);
-            const solvedDots = out.private.dots.length;
-            try {
-              onProgress("\u72EC\u7ACB\u590D\u6838\u901A\u8FC7\uFF0C\u6B63\u5728\u4FDD\u7559\u5F00\u5C40\u63A8\u7406\u6548\u679C\u7684\u524D\u63D0\u4E0B\u5C1D\u8BD5\u7EA2\u70B9\u589E\u5BC6\u2026");
-              const dense = api2.engine.WaltzDots.dense({ ...out.private, minSteps: s.minSteps, maxSteps: s.maxSteps, difficulty: s.difficulty, grade: out.report.proof }, Date.now() + 900);
-              if (dense.dots.length > out.private.dots.length) {
-                out = api2.compile(s, dense);
-                out.report.density = dense.density;
+            const initial = api2.compile(s, candidate), before = F.motionStats(initial.private);
+            const floor = F.openFloor(initial, Math.min(deadline, Date.now() + 2e3), onProgress);
+            const optimized = M.optimize(floor.bundle, Math.min(deadline, Date.now() + 1800), onProgress);
+            const after = F.motionStats(optimized.bundle.private);
+            if (F.better(before, after)) throw Error("\u821E\u6B65\u4F18\u5316\u5F97\u5206\u56DE\u9000");
+            feasible++;
+            const alternatives = [...optimized.alternatives];
+            if (result.selection.originalRows) alternatives.push(dancersFor(result.selection.originalRows));
+            const next = {
+              bundle: optimized.bundle,
+              after,
+              alternatives,
+              pool: input.rows.map((row) => row.team),
+              solver: { ...result.solver, used: true, rejectedCandidates: exclusions.length, independentlyVerified: true, solverDotCount: p.dots.length },
+              search: {
+                minDots: s.minDots,
+                startDots: p.dots.length,
+                finalDots: optimized.bundle.private.dots.length,
+                templateDots: layout.dots.length,
+                before,
+                after,
+                tested: floor.tested,
+                verified: floor.verified
               }
-            } catch {
-            }
-            out.report.exactSolver = { ...result.solver, used: true, attempts: attempts.length, rejectedCandidates: exclusions.length, elapsedMs: Date.now() - start, independentlyVerified: true, solverDotCount: solvedDots, finalDotCount: out.private.dots.length, postprocessed: out.private.dots.length !== solvedDots };
-            const alternatives = result.selection.originalRows ? [dancersFor(result.selection.originalRows)] : [];
-            out.report.choreographyCheck = require_choreography().inspect(out.private, s, onProgress, 3500, input.rows.map((row) => row.team), alternatives);
-            out.report.exactSolver.elapsedMs = Date.now() - start;
-            return out;
+            };
+            if (!winner || F.better(after, winner.after) || !F.better(winner.after, after) && next.search.finalDots < winner.search.finalDots) winner = next;
+            until = Math.min(until, Date.now() + 8500);
+            break;
           } catch (e) {
             lastReason = e.message;
             exclusions.push(result.selection);
@@ -5438,7 +5791,21 @@ var require_exact = __commonJS({
           }
         }
       }
-      throw Object.assign(Error(`\u7CBE\u786E\u641C\u7D22\u672A\u627E\u5230\u540C\u65F6\u6EE1\u8DB3\u5F53\u524D\u8BBE\u7F6E\u3001\u6BCF\u683C\u6700\u591A5\u7EC4\u548C\u524D${scope}\u6B65\u63A8\u7406\u7684\u5408\u683C\u9898\u3002${lastReason}\uFF1B\u539F\u9898\u5DF2\u4FDD\u7559\u3002\u91C7\u6837\u8303\u56F4\u5185\u4E0D\u53EF\u884C\u6216\u8D85\u65F6\uFF0C\u4E0D\u8868\u793A\u6240\u6709\u7F16\u6392\u90FD\u65E0\u89E3\u3002`), { code: "EXACT_SEARCH_EXHAUSTED", attempts });
+      if (winner) {
+        const check = C.inspect(winner.bundle.private, s, onProgress, 3500, winner.pool, winner.alternatives);
+        const best = F.preferBest(winner.bundle, check), out = best.bundle;
+        out.report.choreographyCheck = best.check;
+        out.report.motionSearch = { ...winner.search, after: F.motionStats(out.private), boardsTried: boardAttempts, boardsCompared: feasible };
+        out.report.exactSolver = {
+          ...winner.solver,
+          attempts: attempts.length,
+          elapsedMs: Date.now() - start,
+          finalDotCount: out.private.dots.length,
+          postprocessed: out.private.dots.length !== winner.solver.solverDotCount
+        };
+        return out;
+      }
+      throw Object.assign(Error(`\u7CBE\u786E\u641C\u7D22\u672A\u627E\u5230\u540C\u65F6\u6EE1\u8DB3\u5F53\u524D\u8BBE\u7F6E\u3001\u81F3\u5C11${s.minDots}\u4E2A\u7EA2\u70B9\u3001\u6BCF\u683C\u6700\u591A5\u7EC4\u548C\u524D${scope}\u6B65\u63A8\u7406\u7684\u5408\u683C\u9898\u3002${lastReason}\uFF1B\u539F\u9898\u5DF2\u4FDD\u7559\u3002\u91C7\u6837\u8303\u56F4\u5185\u4E0D\u53EF\u884C\u6216\u8D85\u65F6\uFF0C\u4E0D\u8868\u793A\u6240\u6709\u7F16\u6392\u90FD\u65E0\u89E3\u3002`), { code: "EXACT_SEARCH_EXHAUSTED", attempts });
     }
     module.exports = { generate, prepare };
   }
@@ -5463,9 +5830,12 @@ var require_core = __commonJS({
     function settings(input = {}) {
       check(input && typeof input === "object" && !Array.isArray(input), "\u8BBE\u7F6E\u987B\u4E3A\u5BF9\u8C61");
       const s = { size: 5, minSteps: 5, maxSteps: 10, teamCount: 20, clueCount: 1, difficulty: "intro", pinCenter: false, disperse: false, retry: false };
-      for (const k of Object.keys(input)) check(Object.hasOwn(s, k) || k === "centerDir", "\u672A\u77E5\u8BBE\u7F6E " + k);
+      for (const k of Object.keys(input)) check(Object.hasOwn(s, k) || k === "centerDir" || k === "minDots", "\u672A\u77E5\u8BBE\u7F6E " + k);
       Object.assign(s, input);
       check(Number.isInteger(s.size) && s.size >= 5 && s.size <= 16, "\u8FB9\u957F\u987B\u4E3A 5\u201316");
+      const floor = s.size === 7 ? 30 : 2, slots = (s.size + 1) ** 2;
+      if (s.minDots === void 0) s.minDots = floor;
+      check(Number.isSafeInteger(s.minDots) && s.minDots >= floor && s.minDots <= slots, "\u7EA2\u70B9\u4E0B\u9650\u987B\u4E3A " + floor + "\u2013" + slots + " \u7684\u6574\u6570");
       check(s.teamCount === 20 && Number.isSafeInteger(s.maxSteps) && s.maxSteps >= 5, "\u9700\u8981 20 \u7EC4\uFF0C\u6B65\u6570\u4E0A\u9650\u81F3\u5C11 5");
       check(Number.isSafeInteger(s.minSteps) && s.minSteps >= 5 && s.minSteps <= s.maxSteps, "\u821E\u6B65\u4E0B\u9650\u987B\u4E3A\u81F3\u5C11 5 \u7684\u6574\u6570\uFF0C\u4E14\u4E0D\u80FD\u8D85\u8FC7\u4E0A\u9650");
       check(Number.isInteger(s.clueCount) && s.clueCount >= 0 && s.clueCount < s.size ** 2, "\u516C\u5F00\u683C\u6570\u8D8A\u754C");
@@ -5483,6 +5853,8 @@ var require_core = __commonJS({
       const s = settings(config), { size, minSteps, maxSteps, difficulty } = s;
       const { dots, givens, dancers } = board;
       check(Array.isArray(dots) && Array.isArray(givens) && givens.length === s.clueCount, "\u7EA2\u70B9\u6216\u516C\u5F00\u683C\u6570\u91CF\u4E0D\u7B26");
+      if (config?.minDots === void 0) delete s.minDots;
+      else check(dots.length >= s.minDots, "\u5F53\u524D\u6709 " + dots.length + " \u4E2A\u7EA2\u70B9\uFF0C\u4F4E\u4E8E\u672C\u9898\u7EA2\u70B9\u4E0B\u9650 " + s.minDots + "\u3002");
       check(Array.isArray(dancers) && dancers.length === 20, "\u9700\u8981 20 \u7EC4\u5B8C\u6574\u821E\u6B65");
       for (const [i, t] of dancers.entries()) {
         check(Array.isArray(t?.points) && t.points.every((a) => Array.isArray(a) && a.length === 2 && a.every(Number.isInteger)), "\u5750\u6807\u683C\u5F0F\u9519\u8BEF\uFF0C\u7EC4\u53F7 " + (i + 1));
@@ -5576,7 +5948,7 @@ var require_adjust = __commonJS({
       const slots = (base.size + 1) ** 2, has = new Set(base.dots);
       function accept(board) {
         const candidate = { ...board, dancers: board.dancers.map((t, i) => D.preferPorts(board, t, base.dancers[i])) };
-        const out = api2.compile(settings, candidate), next = out.private;
+        const out = api2.compile(record.settings, candidate), next = out.private;
         const changes2 = require_route_changes().compare(base.dancers, next.dancers);
         out.report.routeChanges = changes2;
         out.report.adjustment = {
@@ -5590,7 +5962,7 @@ var require_adjust = __commonJS({
         if (board.choreographyRepair) out.report.choreographyRepair = structuredClone(board.choreographyRepair);
         return out;
       }
-      if (!Number.isInteger(count) || count < 2 || count > slots) throw Error("\u76EE\u6807\u7EA2\u70B9\u6570\u987B\u4E3A 2\u2013" + slots + " \u7684\u6574\u6570");
+      if (!Number.isInteger(count) || count < settings.minDots || count > slots) throw Error("\u672C\u9898\u7EA2\u70B9\u4E0B\u9650\u4E3A " + settings.minDots + "\uFF0C\u76EE\u6807\u7EA2\u70B9\u6570\u987B\u4E3A " + settings.minDots + "\u2013" + slots + " \u7684\u6574\u6570");
       for (const a of [add, remove]) if (!Array.isArray(a) || new Set(a).size !== a.length || a.some((i) => !Number.isInteger(i) || i < 0 || i >= slots)) throw Error("\u70B9\u9009\u4EA4\u70B9\u683C\u5F0F\u9519\u8BEF");
       if (add.some((i) => has.has(i)) || remove.some((i) => !has.has(i))) throw Error("\u70B9\u9009\u7EA6\u675F\u4E0E\u539F\u6709\u6548\u9898\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u91CD\u65B0\u70B9\u9009");
       const kept = base.dots.filter((i) => !remove.includes(i));
@@ -5669,7 +6041,7 @@ self.onmessage = async ({ data: { action, data } }) => {
     let result;
     if (action === "generate") {
       progress("\u6B63\u5728\u52A0\u8F7D\u6D4F\u89C8\u5668\u6C42\u89E3\u5668\uFF0C\u9996\u6B21\u4F7F\u7528\u9700\u8981\u4E0B\u8F7D\u8BA1\u7B97\u6A21\u5757\u2026");
-      const { solve } = await import("./solver.js?v=45e6f13e683cc078");
+      const { solve } = await import("./solver.js?v=0f326f9bb8de33bb");
       result = await import_core.default.generate(data.settings, progress, { solve, perSolveSeconds: 12 });
     } else if (action === "import") {
       progress("\u6B63\u5728\u6839\u636E\u5B8C\u6574\u8DEF\u7EBF\u91CD\u65B0\u63A8\u7406\u5E76\u6838\u5BF9\u914D\u7F6E\u2026");

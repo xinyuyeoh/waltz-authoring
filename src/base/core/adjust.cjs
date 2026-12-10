@@ -6,7 +6,7 @@ function adjust(record,{count,add=[],remove=[]},progress=()=>{},history=[]){
   const slots=(base.size+1)**2,has=new Set(base.dots);
   function accept(board){
     const candidate={...board,dancers:board.dancers.map((t,i)=>D.preferPorts(board,t,base.dancers[i]))};
-    const out=api.compile(settings,candidate),next=out.private;
+    const out=api.compile(record.settings,candidate),next=out.private;
     const changes=require('./route-changes.cjs').compare(base.dancers,next.dancers);
     out.report.routeChanges=changes;
     out.report.adjustment={before:base.dots.length,after:next.dots.length,
@@ -15,7 +15,7 @@ function adjust(record,{count,add=[],remove=[]},progress=()=>{},history=[]){
     if(board.choreographyRepair)out.report.choreographyRepair=structuredClone(board.choreographyRepair);
     return out;
   }
-  if(!Number.isInteger(count)||count<2||count>slots)throw Error('目标红点数须为 2–'+slots+' 的整数');
+  if(!Number.isInteger(count)||count<settings.minDots||count>slots)throw Error('本题红点下限为 '+settings.minDots+'，目标红点数须为 '+settings.minDots+'–'+slots+' 的整数');
   for(const a of [add,remove])if(!Array.isArray(a)||new Set(a).size!==a.length||a.some(i=>!Number.isInteger(i)||i<0||i>=slots))throw Error('点选交点格式错误');
   if(add.some(i=>has.has(i))||remove.some(i=>!has.has(i)))throw Error('点选约束与原有效题不一致，请重新点选');
   const kept=base.dots.filter(i=>!remove.includes(i));

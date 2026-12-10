@@ -109,6 +109,9 @@ try{
     const api=(await import('../../出题端/core/index.cjs')).default;
     const output=await api.generate({size:7,minSteps:10,maxSteps:15,teamCount:20,clueCount:20,difficulty:'intro'},console.log,{solve,perSolveSeconds:10});
     assert.equal(output.report.exactSolver.used,true);
+    assert.equal(output.private.settings.minDots,30);
+    assert.ok(output.private.dots.length>=30&&output.private.dots.length<=output.report.exactSolver.solverDotCount);
+    assert.ok(output.report.motionSearch.after.score>=output.report.motionSearch.before.score);
     const checked=api.verify(output.private);
     assert.equal(checked.report.proofSteps,4);
     assert.equal(checked.report.uniqueFromFirstFour,true);

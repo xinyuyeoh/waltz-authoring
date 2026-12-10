@@ -12,9 +12,12 @@ function unwrap(result){
 function settings(input={}){
   check(input&&typeof input==='object'&&!Array.isArray(input),'设置须为对象');
   const s={size:5,minSteps:5,maxSteps:10,teamCount:20,clueCount:1,difficulty:'intro',pinCenter:false,disperse:false,retry:false};
-  for(const k of Object.keys(input))check(Object.hasOwn(s,k)||k==='centerDir','未知设置 '+k);
+  for(const k of Object.keys(input))check(Object.hasOwn(s,k)||k==='centerDir'||k==='minDots','未知设置 '+k);
   Object.assign(s,input);
   check(Number.isInteger(s.size)&&s.size>=5&&s.size<=16,'边长须为 5–16');
+  const floor=s.size===7?30:2,slots=(s.size+1)**2;
+  if(s.minDots===undefined)s.minDots=floor;
+  check(Number.isSafeInteger(s.minDots)&&s.minDots>=floor&&s.minDots<=slots,'红点下限须为 '+floor+'–'+slots+' 的整数');
   check(s.teamCount===20&&Number.isSafeInteger(s.maxSteps)&&s.maxSteps>=5,'需要 20 组，步数上限至少 5');
   check(Number.isSafeInteger(s.minSteps)&&s.minSteps>=5&&s.minSteps<=s.maxSteps,'舞步下限须为至少 5 的整数，且不能超过上限');
   check(Number.isInteger(s.clueCount)&&s.clueCount>=0&&s.clueCount<s.size**2,'公开格数越界');
@@ -31,6 +34,10 @@ function compile(config,board){
   const s=settings(config),{size,minSteps,maxSteps,difficulty}=s;
   const {dots,givens,dancers}=board;
   check(Array.isArray(dots)&&Array.isArray(givens)&&givens.length===s.clueCount,'红点或公开格数量不符');
+  // Automatic generation passes normalized settings. Preserve the original
+  // absence of this field when replaying a question created before dot limits.
+  if(config?.minDots===undefined)delete s.minDots;
+  else check(dots.length>=s.minDots,'当前有 '+dots.length+' 个红点，低于本题红点下限 '+s.minDots+'。');
   check(Array.isArray(dancers)&&dancers.length===20,'需要 20 组完整舞步');
   for(const [i,t] of dancers.entries()){
     check(Array.isArray(t?.points)&&t.points.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isInteger)),'坐标格式错误，组号 '+(i+1));

@@ -136,3 +136,11 @@
 .route-choice button:focus-visible{outline:3px solid white;outline-offset:2px}
 #selectedCount{overflow-wrap:anywhere}
 @media(max-width:610px){.route-choice button{min-height:42px}}
+
+#targetHint.warn{color:#ffd18a}
+.motion-table{width:min(100%,580px);border-collapse:collapse;font-variant-numeric:tabular-nums}
+.motion-table th,.motion-table td{padding:7px 10px;border-bottom:1px solid #315068;text-align:right}
+.motion-table th:first-child{text-align:left}
+.motion-table thead{background:#143347;color:#c7ecf8}
+.motion-table tbody th{font-weight:400}
+.motion-table td:last-child{color:#96e7f5}
