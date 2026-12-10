@@ -1,0 +1,1 @@
+{"name":"waltz-online","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"cp-sat-wasm":"2.2.1","esbuild":"0.25.12"}}

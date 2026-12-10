@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><title>出题存储回归测试</title>
+<h1>浏览器存储回归测试</h1>
+<p>仅限临时本机测试端口。测试会在这个独立来源创建题目并改动其测试记录。</p>
+<button id="run">运行测试</button><pre id="log"></pre>
+<script type="module">
+// After node build.mjs, serve the project on a fresh localhost port. Never ship this page.
+const log = document.querySelector('#log');
+const check = (ok,msg) => {if(!ok) throw Error(msg); log.textContent += '✓ '+msg+'\n';};
+const pause = () => new Promise(r=>setTimeout(r,60));
+async function client(suffix) {
+  // Two independent module instances simulate two tabs sharing one IDB origin.
+  const {localFetch} = await import('../dist/local-api.js?tab='+suffix);
+  const state = async () => (await localFetch('/api/state')).json();
+  const {token} = await state();
+  const send = (route,data) => localFetch('/api/'+route,{method:'POST',headers:{'x-waltz-token':token},body:JSON.stringify(data)});
+  const act = async (route,data) => {
+    const started = await send(route,data);
+    if (started.status !== 202) throw Error(JSON.stringify(await started.json()));
+    for (let i=0;i<1000;i++) {
+      const s = await state();
+      if(s.job?.status !== 'running') return s;
+      await pause();
+    }
+    throw Error('timeout');
+  };
+  const output = s => localFetch('/api/export?kind=private&questionId='+s.questionId+'&revision='+s.revision);
+  return {state,send,act,output};
+}
+async function run() {
+  if(!['localhost','127.0.0.1'].includes(location.hostname)) throw Error('只允许临时本机测试端口');
+  const a=await client('one'), b=await client('two');
+  let s=await a.state();
+  check(!s.bundle && s.revision===0,'测试来源为空，未使用日常出题库');
+  s=await a.act('sample',{revision:0});
+  if(s.job.status!=='done') throw Error(s.job.error);
+  check(s.bundle.report.proofSteps===4 && !s.approved && !s.needsRevalidation,'样题重新计算推理，不能直接导出');
+  check(!(await a.output(s)).ok,'未确认时拦截导出');
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
+  check(s.approved && (await b.state()).approved,'确认状态在其他标签页可读');
+  const record=await (await a.output(s)).json();
+  check(record.questionId===s.questionId && record.revision===s.revision,'导出编号与版本一致');
+  const first=s;
+  s=await b.act('import',{revision:s.revision,record:{format:'waltz-edit/1',private:record,approved:true,report:{bogus:'bad'}}});
+  check(!s.approved && s.questionId!==first.questionId && !s.bundle.report.bogus,'导入编辑配置时丢弃外部审批和报告');
+  check((await a.state()).job?.errorCode==='STALE_QUESTION','旧任务不能把导入草稿套到另一页的新题上');
+  check((await a.output(first)).status===409,'旧标签页不能导出新题');
+  check((await a.send('undo',{revision:first.revision})).status===409,'旧标签页不能覆盖新题');
+  s=await (await b.send('undo',{revision:s.revision})).json();
+  check(s.questionId===first.questionId && !s.approved && !s.needsRevalidation,'跨题撤销恢复原编号并要求重新确认');
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
+  check(s.approved && (await a.output(s)).ok,'撤销后可再次确认并导出');
+  const valid=s;
+  const bad=structuredClone(record); bad.arrows[0]=(bad.arrows[0]+1)%4;
+  s=await a.act('import',{revision:s.revision,record:bad});
+  check(s.job.status==='failed' && s.approved && s.revision===valid.revision,'错误答案导入失败，不覆盖有效题');
+  const started=await a.send('generate',{revision:s.revision,settings:s.preferences});
+  check(started.status===202,'可开始生成');
+  check((await b.output(s)).status===409,'另一标签页计算时拦截导出');
+  s=await (await a.send('cancel',{})).json();
+  check(s.job.status==='cancelled' && s.revision===valid.revision && s.approved,'取消计算保留有效题');
+  await new Promise((resolve,reject)=>{
+    const open=indexedDB.open('waltz-authoring-online');
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('workspace','readwrite'),store=tx.objectStore('workspace'),get=store.get('current');
+      get.onsuccess=()=>{const v=get.result;v.validation.build='old';store.put(v,'current');};
+      tx.oncomplete=()=>{db.close();resolve();}; tx.onabort=()=>reject(tx.error);
+    };
+  });
+  s=await b.state();
+  check(s.needsRevalidation && !s.approved && (await b.output(s)).status===409,'旧版复核记录不能继续导出');
+  log.textContent += '全部通过';
+}
+document.querySelector('#run').onclick = async e => {
+  e.target.disabled=true;
+  try {await run();} catch(error) {log.textContent+='失败 '+error.stack;}
+};
+</script>

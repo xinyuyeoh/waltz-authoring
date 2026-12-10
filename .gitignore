@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.local/
+*.zip
+.DS_Store
+
+# Keep local questions and drafts out of the public repository.
+data/
+*.json
+!package.json
+!src/sample.json
+!docs/sample.json
+.wrangler/
+.env*
