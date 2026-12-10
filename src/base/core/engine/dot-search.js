@@ -169,8 +169,7 @@
         }
         arrows[i]=p.arrows[i];
       }
-      const path=team.points.slice(1);
-      return {team,cells:[...cells(team)],rejects,key:[path.join('/'),path.reverse().join('/')].sort()[0]};
+      return {team,cells:[...cells(team)],rejects,key:r.routeKey(team)};
     }
     return {wanted,row};
   }

@@ -14,12 +14,12 @@ function fixture(){
     protocol:PROTOCOL, seed:7, maxTimeSeconds:4,
     board:{size:5, arrows:ids(25).map(()=>0)},
     settings:{size:5,difficulty:'intro',minSteps:5,maxSteps:7,clueCount:23},
-    rows:selectedRows.map(i=>({key:String(i), cells:[i,(i+5)%25], team:{moves:ids(5),points:ids(6),split:[0]}})),
+    rows:selectedRows.map(i=>({key:String(i), cells:[i,(i+5)%25], team:{moves:ids(5),points:[[-1,0],...ids(5).map(j=>[(j+i%5)%5,Math.floor(i/5)])],split:[0]}})),
     families:selectedRows.map(i=>({rows:[i],witnesses:i<2?[1,2,3].map(dir=>({cell:23+i,dir,deps:[i?23:0]})):[]})),
     hints:{selectedRows,publicCells}
   };
 }
-async function compare(name, change, feasible){
+async function compare(name, change, feasible, inspect=()=>{}){
   const data=fixture();
   change(data);
   const results=[await solve(data)];
@@ -32,6 +32,7 @@ async function compare(name, change, feasible){
     if(feasible){
       assert.equal(r.selection.selectedRows.length,20);
       assert.deepEqual(r.selection.publicCells,ids(23));
+      inspect(r,data);
     }
   }
   console.log('ok',name);
@@ -44,7 +45,13 @@ try{
   await compare('missing exclusion',d=>d.families[0].witnesses.pop(),false);
   await compare('route exclusion',d=>{d.routeExclusions=[ids(20)];},false);
   await compare('full assignment exclusion',d=>{d.exclusions=[d.hints];},false);
-  await compare('same path reversed',d=>{d.rows[1].key=d.rows[0].key;},false);
+  await compare('same ordered landings despite different port and split',d=>{
+    d.rows[1].team.points=[[0,-1],...d.rows[0].team.points.slice(1)];
+    d.rows[1].team.split=[2];
+  },false);
+  await compare('reverse order is allowed',d=>{
+    d.rows[1].team.points=[[5,0],...d.rows[0].team.points.slice(1).reverse()];
+  },true);
   await compare('uncovered cell',d=>{d.rows[19].cells=[19];},false);
   await compare('six teams in a cell',d=>{for(const row of d.rows.slice(1,6))row.cells.push(0);},false);
   await compare('repeat visits count once',d=>{d.rows[0].cells.push(0,0,0,0,0);},true);
@@ -54,11 +61,46 @@ try{
   },true);
   await compare('reject incompatible multiplicities',d=>{d.fixedFamilyCounts={0:2};},false);
   await compare('alternate suffix within prefix',d=>{
-    d.rows.push({...d.rows[0],key:'alternate'});d.families[0].rows.push(20);d.routeExclusions=[ids(20)];
+    const alt=structuredClone(d.rows[0]);alt.team.points[5]=[4,1];d.rows.push(alt);d.families[0].rows.push(20);d.routeExclusions=[ids(20)];
   },true);
   await compare('alternate prefix requires free selection',d=>{
-    d.rows.push({...d.rows[1],key:'alternate'});d.families.push({...d.families[1],rows:[20]});d.routeExclusions=[ids(20)];
+    const alt=structuredClone(d.rows[1]);alt.team.points[5]=[4,1];d.rows.push(alt);d.families.push({...d.families[1],rows:[20]});d.routeExclusions=[ids(20)];
   },true);
+  await compare('improve motion while keeping spread, team order and exclusions',d=>{
+    d.settings.disperse=true;
+    d.fixedFamilyCounts=Object.fromEntries(ids(20).map(i=>[i,1]));
+    d.rows.forEach(a=>a.score=100);
+    d.rows[0].score=30;
+    for(const score of [130,160]){
+      const alt=structuredClone(d.rows[0]);alt.score=score;alt.team.points[5]=[4,d.rows.length-19];
+      d.families[0].rows.push(d.rows.length);d.rows.push(alt);
+    }
+    d.routeExclusions=[[21,...ids(20).slice(1)]];
+  },true,r=>{
+    const pref=r.solver.routePreference;
+    assert.equal(pref.status,'OPTIMAL');
+    assert.equal(pref.after.total,2030);
+    assert.ok(pref.after.objective>=pref.before.objective);
+    assert.ok(r.selection.selectedRows.includes(20));
+    if(r.selection.originalRows){
+      assert.deepEqual(r.selection.originalRows,ids(20));
+      assert.deepEqual(r.selection.selectedRows,[20,...ids(20).slice(1)]);
+    }
+  });
+  await compare('prefer relieving the most cramped team over a small total gain',d=>{
+    d.rows.forEach(a=>a.score=100);
+    d.rows[0].score=30;d.rows[1].score=170;
+    for(const i of [0,1]){
+      const alt=structuredClone(d.rows[i]);alt.score=95;alt.team.points[5]=[4,1];
+      d.families[i].rows.push(d.rows.length);d.rows.push(alt);
+    }
+    d.fixedFamilyCounts=Object.fromEntries(ids(20).map(i=>[i,1]));
+    d.routeExclusions=[[20,1,...ids(20).slice(2)],[0,21,...ids(20).slice(2)]];
+  },true,r=>{
+    assert.equal(r.solver.routePreference.after.minimum,95);
+    assert.equal(r.solver.routePreference.after.total,1990);
+    assert.ok(r.selection.selectedRows.includes(20)&&r.selection.selectedRows.includes(21));
+  });
   await assert.rejects(solve({...fixture(),protocol:'wrong'}),/协议/);
   await assert.rejects(solve({...fixture(),settings:{size:7,clueCount:21}}),/越界/);
   const wrongCenter=fixture();wrongCenter.settings.centerDir=1;
@@ -72,6 +114,8 @@ try{
     assert.equal(checked.report.uniqueFromFirstFour,true);
     assert.equal(checked.report.fullReplayPassed,true);
     assert.ok(checked.report.maxVisitors<=5);
+    assert.equal(new Set(output.private.dancers.map(t=>JSON.stringify(t.points.slice(1)))).size,20);
+    assert.ok(output.report.exactSolver.routePreference.after.objective>=output.report.exactSolver.routePreference.before.objective);
     console.log('ok real question',output.report.exactSolver);
   }
 } finally { await terminateLoadedRuntimeThreads(); }

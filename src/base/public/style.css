@@ -24,3 +24,56 @@
  body:has(#empty:not([hidden])) .center{order:0}
  .board-wrap{max-width:100%}#tabs button{font-size:13px}
 }
+
+/* Compare all verified alternatives without changing the current question. */
+#routeOptions{padding:12px;border:1px solid #335d71;border-radius:9px;background:#0c2435;margin-bottom:9px}
+#routeOptions>div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#viewOptions{flex:1;background:#94e1ef;color:#08263a;border-color:#a7edfc;font-weight:650;font-size:.94rem}
+#searchOptions{font-size:.875rem;padding:9px}
+#optionSummary{font-size:.86rem;color:#bad3e3;margin:9px 0 0;line-height:1.65}
+.options-dialog{width:min(1220px,96vw);max-height:94vh;padding:20px;overscroll-behavior:contain}
+.options-dialog #dialogContent{font-size:.9rem;line-height:1.5}
+.option-layout{display:grid;grid-template-columns:minmax(220px,25%) minmax(0,1fr);gap:20px}
+.option-picker label{margin:0;gap:8px}
+.option-picker select{flex:1;width:auto;font-size:.94rem;text-align:left}
+.option-caption{font-size:.84rem;color:#a9c1d0;line-height:1.65;margin:10px 0}
+#optionList{display:grid;align-content:start;gap:8px;max-height:55vh;overflow-y:auto;position:relative;padding:4px 5px 4px 4px;scrollbar-color:#497387 #0c2031}
+#optionList button{display:grid;gap:5px;white-space:normal;text-align:left;line-height:1.45;background:#081624;border:1px solid #345269;border-radius:7px;padding:12px;color:#bed0de;font-size:.875rem;font-variant-numeric:tabular-nums}
+#optionList button strong,.option-card h3{display:flex;align-items:center;justify-content:space-between;color:#eaf7ff;gap:6px;flex-wrap:wrap}
+#optionList button small{color:#f2cd80;font-size:.8rem}
+#optionTeams button{font-size:.875rem;padding:5px 13px}
+#optionList button:hover,#optionTeams button:hover{border-color:#83dbf0}
+#optionList button[aria-pressed=true],#optionTeams button[aria-pressed=true]{background:#14384b;border-color:#7fdbed;color:#d2f3ff}
+#optionList button[aria-pressed=true]{box-shadow:inset 3px 0 #7fdbed}
+#optionTeams{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px;min-height:38px}
+#optionBoards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.option-card{border:1px solid #365265;background:#081827;border-radius:9px;padding:14px;min-width:0}
+.option-card.after{border-color:#4b9bae;background:#0b2333}
+.option-card h3{margin:0 0 12px;font-size:1.07rem}
+.options-dialog .pick{font-size:.78rem;font-weight:600;line-height:1.65;color:#ffdf8a;background:#463821;border-radius:4px;padding:1px 7px}
+.option-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0;text-align:center}
+.option-card dt{font-size:.8rem;color:#aac4d6}
+.option-card dd{margin:1px 0 8px;color:#f3fcff;font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums}
+.option-card.after dd{color:#92ecfb}
+.option-card svg{display:block;margin:auto;width:100%;height:auto;max-height:39vh;border-radius:5px;background:#071522}
+.option-path{font-size:.92rem;color:#ecf6ff;font-variant-numeric:tabular-nums;line-height:1.8;margin:12px 0 6px;overflow-wrap:anywhere}
+.option-ports{margin:0;color:#abc6d7;font-size:.84rem}
+.option-actions{position:sticky;bottom:-20px;display:flex;align-items:center;gap:12px;border-top:1px solid #315068;padding:14px 0 18px;background:#0a1c2c}
+#optionImpact{flex:1;color:#d6e8f3;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:940px){
+ .option-layout{grid-template-columns:1fr;gap:12px}
+ #optionList{grid-template-columns:repeat(2,minmax(0,1fr));max-height:23vh}
+ .options-dialog{padding:14px}
+ .option-actions{bottom:-14px;flex-wrap:wrap;padding:10px 0 14px}
+ #optionImpact{flex:auto;width:100%;font-size:.85rem;max-height:12vh;overflow:auto}
+ .option-actions button{flex:1}
+}
+@media(max-width:610px){
+ .options-dialog{padding:12px;width:97vw}
+ .option-picker select{font-size:1rem}
+ #optionList{grid-template-columns:1fr;max-height:26vh}
+ #optionList button{padding:9px}
+ #optionBoards{grid-template-columns:1fr}
+ .option-card svg{max-height:none}
+ .option-actions{bottom:-12px;gap:8px}
+}

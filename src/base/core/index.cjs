@@ -50,7 +50,7 @@ function compile(config,board){
   const spread=G.distribution(size,cells),single=G.planner(p).single(cells);
   const report={
     dotCount:dots.length,dotSlots:(size+1)**2,travel:I.travel(p.dancers),
-    maxVisitors:I.traffic(size,p.dancers).peak,distribution:spread,
+    distinctRouteCount:p.distinctRouteCount,maxVisitors:I.traffic(size,p.dancers).peak,distribution:spread,
     openingCells:opening.direct.map(x=>x.cell),openingTeams:opening.teams,
     singleLayerTotal:single.rounds.size,level:grade?.level??null,depthCounts:grade?.counts??null,
     lastEvidenceStep:grade?Object.fromEntries(D.lastUsed(grade)):null,

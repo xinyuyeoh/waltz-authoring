@@ -46,7 +46,7 @@ function prepare(config,board,deadline){
   if(!byPrefix.has(key)){byPrefix.set(key,families.length);families.push({rows:[],witnesses:choose.witnesses(team)});}
   families[byPrefix.get(key)].rows.push(i);lookup.set(JSON.stringify([team.points,team.split]),i);
   const cells=[...new Set([...team.points.slice(1),...team.split.flatMap((axis,j)=>r.splitFeet(team.points[3*j+3],axis))].map(([x,y])=>x+y*p.size))];
-  const path=team.points.slice(1);return {team,cells,key:[path.join('/'),path.slice().reverse().join('/')].sort()[0]};
+  return {team,cells,score:r.routeMetrics(team).score};
  });
  let hints;
  if(p.givens?.length===config.clueCount&&(!config.pinCenter||p.givens.some(([i])=>i===I.centerIndex(config.size)))){
@@ -92,7 +92,8 @@ async function generate(config,onProgress=()=>{},options={}){
    const {selectedRows,publicCells}=result.selection;
    try{
     if(selectedRows.length!==20||publicCells.length!==s.clueCount||new Set(selectedRows).size!==20)throw Error('求解器返回的数量不符');
-    const candidate={...p,dancers:selectedRows.map((j,i)=>({...input.rows[j].team,id:i+1})),givens:publicCells.map(i=>[i,p.arrows[i]])};
+    const dancersFor=indices=>indices.map((j,i)=>({...input.rows[j].team,id:i+1}));
+    const candidate={...p,dancers:dancersFor(selectedRows),givens:publicCells.map(i=>[i,p.arrows[i]])};
     onProgress(`已取得精确编排，正在独立复核前${scope}步唯一解、${s.difficulty}难度和完整激光变化…`);
     let out=api.compile(s,candidate);
     const solvedDots=out.private.dots.length;
@@ -103,7 +104,8 @@ async function generate(config,onProgress=()=>{},options={}){
     }catch{/* The already certified CP candidate remains usable. */}
 
     out.report.exactSolver={...result.solver,used:true,attempts:attempts.length,rejectedCandidates:exclusions.length,elapsedMs:Date.now()-start,independentlyVerified:true,solverDotCount:solvedDots,finalDotCount:out.private.dots.length,postprocessed:out.private.dots.length!==solvedDots};
-    out.report.choreographyCheck=require('./choreography.cjs').inspect(out.private,s,onProgress);
+    const alternatives=result.selection.originalRows?[dancersFor(result.selection.originalRows)]:[];
+    out.report.choreographyCheck=require('./choreography.cjs').inspect(out.private,s,onProgress,3500,input.rows.map(row=>row.team),alternatives);
     out.report.exactSolver.elapsedMs=Date.now()-start;
     return out;
    }catch(e){lastReason=e.message;exclusions.push(result.selection);onProgress('该组合未通过独立难度或规则复核，排除后继续精确搜索…');}

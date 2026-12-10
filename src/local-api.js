@@ -1,6 +1,6 @@
 // All API operations stay on this device. Only the bundled sample and worker
 // assets are fetched over the network. No imported report or approval is trusted.
-const VERSION = 'waltz-web-verification/1';
+const VERSION = 'waltz-web-verification/2';
 const BUILD = '__WALTZ_VERIFIER_BUILD__';
 const DB_NAME = 'waltz-authoring-online';
 const session = crypto.randomUUID();
@@ -91,6 +91,7 @@ function completeProof(bundle) {
   if (!p || !r || !bundle.stage || !bundle.contestant || !tiers.includes(p.settings?.difficulty)
     || r.level !== p.settings.difficulty || r.proofSteps !== (r.level === 'intro' ? 4 : 5)
     || r.uniqueWithinProofLimit !== true || r.fullReplayPassed !== true) return false;
+  if (r.distinctRouteCount !== 20 || p.dancers?.length !== 20 || globalThis.WaltzRules.routeConflicts(p.dancers).length) return false;
   const validStep = n => Number.isInteger(n) && n >= 1 && n <= r.proofSteps;
   const validTree = t => t?.chain ? Array.isArray(t.chain) && t.chain.every(s =>
     Array.isArray(s.rejected) && s.rejected.every(x => validTree(x.tree))) && validTree(t.end)
@@ -162,15 +163,40 @@ function imported(value) {
   delete record.questionId; delete record.revision;
   return record;
 }
+async function reviewInput(action,data,s) {
+  if (!s.bundle) fail('请先生成或导入题目。');
+  if (Object.hasOwn(data,'questionId') && data.questionId !== s.questionId)
+    fail('题目已更新，请刷新后重新查看备选舞步。',409,'STALE_QUESTION');
+  const keys = action === 'choose' ? ['revision','questionId','index'] : ['revision','questionId'];
+  if (Object.keys(data).some(k=>!keys.includes(k))) fail('备选舞步只能基于当前题目操作。',400,'INVALID_OPTION');
+  const record = s.bundle.private;
+  const verified = await current(s), saved = s.bundle.report?.choreographyCheck?.options;
+  const options = verified && Array.isArray(saved) ? saved : [];
+  if (action === 'options') return {record,option:null,previousOptions:options};
+  if (!verified) fail('请先重新搜索备选舞步并复核当前题目。',409,'REVALIDATION_REQUIRED');
+  if (!Number.isInteger(data.index) || data.index<0 || !options[data.index]?.changes?.length)
+    fail('该备选舞步不存在，请重新查看。',400,'INVALID_OPTION');
+  return {record,option:options[data.index],previousOptions:options};
+}
+// Older records may omit the default minimum or serialize keys in a different order.
+function recordKey(record) {
+  return JSON.stringify({...record,settings:{minSteps:5,...record.settings}},(_,v)=>
+    v && typeof v==='object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+}
 async function commit(action, before, result) {
   if (!completeProof(result)) fail('推理报告不完整，原题已保留。');
   const fresh = action === 'generate' || action === 'import';
-  const unchanged = before.bundle && JSON.stringify(before.bundle.private) === JSON.stringify(result.private);
-  if (action === 'verify' && unchanged && await current(before)) {
-    for (const key of ['density','choreographyCheck','adjustment','choreographyRepair','routeChanges','exactSolver','longRouteSearch']) {
+  const unchanged = before.bundle && recordKey(before.bundle.private) === recordKey(result.private);
+  if (action === 'options' && !unchanged) fail('查找备选舞步时原题发生变化，未覆盖原题。');
+  if (action === 'choose' && unchanged) fail('所选舞步与当前编排相同。');
+  const sameVerified = (action === 'verify' || action === 'options') && unchanged && await current(before);
+  if (sameVerified) {
+    for (const key of ['density','adjustment','choreographyRepair','routeChanges','exactSolver','longRouteSearch']) {
       if (before.bundle.report[key]) result.report[key] = before.bundle.report[key];
     }
+    if (action === 'verify' && before.bundle.report.choreographyCheck) result.report.choreographyCheck = before.bundle.report.choreographyCheck;
   }
+  const approved = action === 'verify' || !!(action === 'options' && sameVerified && before.approved);
   const questionId = fresh ? crypto.randomUUID() : before.questionId;
   const validation = {version:VERSION, build:BUILD, digest:await digest(result,questionId)};
   await transaction(s => {
@@ -180,7 +206,7 @@ async function commit(action, before, result) {
       s.history.unshift({questionId:s.questionId,bundle:s.bundle,validation:s.validation});
       s.history.length = Math.min(s.history.length,5);
     }
-    Object.assign(s,{questionId, bundle:result, validation, approved:action === 'verify',
+    Object.assign(s,{questionId, bundle:result, validation, approved,
       revision:s.revision+1, lastNotice:null});
   });
 }
@@ -229,6 +255,10 @@ async function start(action,data) {
   try {
     const s = await transaction();
     checkRevision(s,data.revision);
+    if (action === 'options' || action === 'choose') {
+      const input = await reviewInput(action,data,s);
+      return json({id:begin(action,input,s,release)},202);
+    }
     let record = data.record;
     if (action === 'import') record = imported(record);
     if (action === 'verify' || action === 'adjust') {
@@ -276,7 +306,7 @@ export async function localFetch(path,options={}) {
         return json(await snapshot());
       } finally {release();}
     }
-    if (!['generate','sample','import','verify','adjust'].includes(route)) fail('未知操作',404);
+    if (!['generate','sample','import','verify','adjust','options','choose'].includes(route)) fail('未知操作',404);
     return await start(route,data);
   } catch (e) {
     const storage = ['QuotaExceededError','InvalidStateError','SecurityError'].includes(e.name);

@@ -2,6 +2,7 @@
 <h1>浏览器存储回归测试</h1>
 <p>仅限临时本机测试端口。测试会在这个独立来源创建题目并改动其测试记录。</p>
 <button id="run">运行测试</button><pre id="log"></pre>
+<script src="../dist/rules.js"></script>
 <script type="module">
 // After node build.mjs, serve the project on a fresh localhost port. Never ship this page.
 const log = document.querySelector('#log');
@@ -50,6 +51,14 @@ async function run() {
   s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
   check(s.approved && (await a.output(s)).ok,'撤销后可再次确认并导出');
   const valid=s;
+  check(s.bundle.report.distinctRouteCount===20,'报告确认 20 条不同的完整路线');
+  const duplicate=structuredClone(record);
+  duplicate.dancers[1]={...structuredClone(duplicate.dancers[0]),id:2};
+  for(const action of ['import','verify']){
+    s=await a.act(action,{revision:s.revision,record:duplicate});
+    check(s.job.status==='failed' && s.job.error.includes('路线重复') && s.job.error.includes('1、2') &&
+      s.approved && s.revision===valid.revision,action+' 拦截同路，指出两队且保留已确认题');
+  }
   const bad=structuredClone(record); bad.arrows[0]=(bad.arrows[0]+1)%4;
   s=await a.act('import',{revision:s.revision,record:bad});
   check(s.job.status==='failed' && s.approved && s.revision===valid.revision,'错误答案导入失败，不覆盖有效题');
@@ -58,6 +67,29 @@ async function run() {
   check((await b.output(s)).status===409,'另一标签页计算时拦截导出');
   s=await (await a.send('cancel',{})).json();
   check(s.job.status==='cancelled' && s.revision===valid.revision && s.approved,'取消计算保留有效题');
+  const original=s;
+  s=await a.act('options',{revision:s.revision,questionId:s.questionId});
+  check(s.job.status==='done' && s.questionId===original.questionId && s.approved &&
+    s.canUndo===original.canUndo && (await b.output(s)).ok,'查找备选保留原题编号、确认及撤销状态');
+  const choices=s.bundle.report.choreographyCheck.options;
+  check(choices.length>0,'样题至少找到一套备选舞步');
+  for(const [params,status] of [[{index:0,revision:original.revision},409],[{index:-1},400],
+    [{index:choices.length},400],[{index:'0'},400],[{index:0,record},400],[{index:0,questionId:'wrong'},409]]){
+    check((await b.send('choose',{revision:s.revision,...params})).status===status,'拒绝不匹配或自带题目的切换请求');
+  }
+  const expected=structuredClone(s.bundle.private.dancers);
+  for(const t of choices[0].changes) expected[t.id-1]=t;
+  s=await a.act('choose',{revision:s.revision,index:0});
+  check(s.job.status==='done' && s.questionId===original.questionId && s.canUndo && !s.approved &&
+    !(await b.output(s)).ok && JSON.stringify(s.bundle.private.dancers)===JSON.stringify(expected) &&
+    s.bundle.report.routeChanges.length>0 && !s.bundle.report.exactSolver,'整套采用后重新复核、记录变更、保留编号并暂停导出');
+  const changed=s;
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
+  check(s.approved && JSON.stringify(changed.bundle.report.choreographyCheck)===JSON.stringify(s.bundle.report.choreographyCheck) &&
+    JSON.stringify(changed.bundle.report.routeChanges)===JSON.stringify(s.bundle.report.routeChanges),'同题重新确认保留备选和实际变化');
+  s=await (await b.send('undo',{revision:s.revision})).json();
+  check(!s.approved && JSON.stringify(s.bundle.private)===JSON.stringify(original.bundle.private),'撤销采用可恢复原编排');
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
   await new Promise((resolve,reject)=>{
     const open=indexedDB.open('waltz-authoring-online');
     open.onerror=()=>reject(open.error);
@@ -69,6 +101,10 @@ async function run() {
   });
   s=await b.state();
   check(s.needsRevalidation && !s.approved && (await b.output(s)).status===409,'旧版复核记录不能继续导出');
+  check((await b.send('choose',{revision:s.revision,index:0})).status===409,'禁止直接采用未复核的旧备选');
+  s=await b.act('options',{revision:s.revision});
+  check(s.job.status==='done' && !s.needsRevalidation && !s.approved && !(await b.output(s)).ok,
+    '旧题能重新搜索并复核，正式导出仍须人工确认');
   log.textContent += '全部通过';
 }
 document.querySelector('#run').onclick = async e => {

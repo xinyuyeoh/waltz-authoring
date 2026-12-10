@@ -49,7 +49,7 @@
       if(i>=5)keys.push('m'+t.moves.slice(i-5,i).join(''));
     }
     for(let i=0;i<t.moves.length;i++)keys.push('l'+t.id+'/'+i);
-    keys.push('a'+walk[0],'b'+canonical(walk.slice(0,5)),'f'+canonical(walk),'d'+t.moves.join(''));
+    keys.push('a'+walk[0],'b'+walk.slice(0,5).join('.'),'f'+r.routeKey(t),'d'+t.moves.join(''));
     return {t,keys:[...new Set(keys)]};
   }
   function penalty(k,n){
@@ -92,7 +92,7 @@
     const I=root.WaltzInference,r=createWaltzRules(p.size),dirs=[0,1,2,3];
     const counts=I.traffic(p.size,p.dancers).cells;
     const slot=([x,y])=>x+y*p.size;
-    const signature=t=>[t.points.slice(1).join('/'),t.points.slice(1).reverse().join('/')].sort()[0];
+    const signature=r.routeKey;
     const used=new Set(p.dancers.map(signature)),dancers=p.dancers.slice();
     for(const t of shuffle(p.dancers.slice())){
       if(only&&!only.has(t.id))continue;

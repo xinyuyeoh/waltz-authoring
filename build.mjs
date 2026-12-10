@@ -21,6 +21,19 @@ const version=crypto.createHash('sha256').update(read('dist/engine-worker.js')).
 fs.cpSync('src/base/public',out,{recursive:true});
 fs.copyFileSync('src/sample.json',out+'/sample.json');
 fs.writeFileSync(out+'/local-api.js',read('src/local-api.js').replaceAll('__WALTZ_VERIFIER_BUILD__',version));
+// Keep the page, verification worker and solver on the same release even
+// when a static host caches individual JS files across deployments.
+const release=crypto.createHash('sha256').update(version).update(read(out+'/app.js')).update(read(out+'/style.css')).update(read(out+'/index.html')).digest('hex').slice(0,16);
+for(const [file,deps] of Object.entries({
+  'index.html':['rules.js','app.js','style.css'],
+  'app.js':['local-api.js'],
+  'local-api.js':['engine-worker.js'],
+  'engine-worker.js':['solver.js']
+})){
+  let code=read(out+'/'+file);
+  for(const dep of deps)code=code.replaceAll('./'+dep,'./'+dep+'?v='+release);
+  fs.writeFileSync(out+'/'+file,code);
+}
 for(const d of ['browser','wasm'])fs.cpSync(lib+'/build/javascript/'+d,out+'/vendor/'+d,{recursive:true,filter:f=>!f.endsWith('.map')});
 fs.copyFileSync(lib+'/LICENSE',out+'/vendor/LICENSE.txt');
 fs.writeFileSync(out+'/robots.txt','User-agent: *\nDisallow: /\n');

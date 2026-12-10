@@ -325,6 +325,41 @@ function createWaltzRules(N=10) {
       pairingOK:true,expected};
   }
 
+  // Compare the complete ordered landings, including the first board cell.
+  // Entry outside the board, exit direction and split axes do not change the path.
+  function routeKey(team) {
+    // Direction matters. Walking the same cells in reverse is allowed.
+    return JSON.stringify(team.points.slice(1));
+  }
+
+  // Only moving the dancers counts here. Toe taps and the off-board
+  // starting position do not enlarge the visible travel of their bodies.
+  function routeMetrics(team) {
+    const path=team.points.slice(1),steps=path.length;
+    const points=[...new Map(path.map(q=>[String(q),q])).values()];
+    const cells=points.length,repeats=steps-cells;
+    let farthest=0;
+    for(let i=0;i<cells;i++)for(let j=0;j<i;j++){
+      const [x,y]=points[i],[u,v]=points[j];
+      farthest=Math.max(farthest,(x-u)**2+(y-v)**2);
+    }
+    const span=Math.round(Math.sqrt(farthest)*10)/10;
+    // One additional landing cell and one grid unit of span carry similar weight.
+    const score=Math.max(1,10*cells+Math.round(12*span)-4*repeats);
+    return {cells,span,steps,repeats,score};
+  }
+
+  function routeConflicts(dancers) {
+    const groups=new Map();
+    dancers.forEach((team,index)=>{
+      if(!team?.points || team.points.length<2)return; // empty editor row
+      const key=routeKey(team);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(index+1);
+    });
+    return [...groups.values()].filter(teams=>teams.length>1).map(teams=>({teams}));
+  }
+
   function uniquePairs(board,dancers=board.dancers) {
     const first=dancers.filter(team=>team.side===0);
     const second=dancers.filter(team=>team.side===1);
@@ -341,7 +376,7 @@ function createWaltzRules(N=10) {
     return new Set(matches.map(match=>match.b)).size===second.length?matches:null;
   }
 
-  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
+  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,routeKey,routeMetrics,routeConflicts,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
 }
 
 if(typeof module!=='undefined'&&module.exports)module.exports=createWaltzRules();
@@ -542,7 +577,7 @@ globalThis.createWaltzRules=createWaltzRules;
       if(i>=5)keys.push('m'+t.moves.slice(i-5,i).join(''));
     }
     for(let i=0;i<t.moves.length;i++)keys.push('l'+t.id+'/'+i);
-    keys.push('a'+walk[0],'b'+canonical(walk.slice(0,5)),'f'+canonical(walk),'d'+t.moves.join(''));
+    keys.push('a'+walk[0],'b'+walk.slice(0,5).join('.'),'f'+r.routeKey(t),'d'+t.moves.join(''));
     return {t,keys:[...new Set(keys)]};
   }
   function penalty(k,n){
@@ -585,7 +620,7 @@ globalThis.createWaltzRules=createWaltzRules;
     const I=root.WaltzInference,r=createWaltzRules(p.size),dirs=[0,1,2,3];
     const counts=I.traffic(p.size,p.dancers).cells;
     const slot=([x,y])=>x+y*p.size;
-    const signature=t=>[t.points.slice(1).join('/'),t.points.slice(1).reverse().join('/')].sort()[0];
+    const signature=r.routeKey;
     const used=new Set(p.dancers.map(signature)),dancers=p.dancers.slice();
     for(const t of shuffle(p.dancers.slice())){
       if(only&&!only.has(t.id))continue;
@@ -1100,10 +1135,16 @@ globalThis.createWaltzRules=createWaltzRules;
       }
       dancers.push({id,side:i%2,points,moves,split});
     }
+    // This belongs only to complete performances. Shared inference prefixes are legal.
+    const conflicts=rules.routeConflicts(dancers);
+    if(conflicts.length){
+      const groups=conflicts.map(({teams})=>'第 '+teams.join('、')+' 组').join('，');
+      return {code:'duplicate-route',conflicts,error:groups+'路线重复。请改变至少一步落脚位置或顺序，允许反向走。'};
+    }
     const load=traffic(size,dancers);if(load.error)return load;
     const missing=load.cells.filter(c=>!c.size).length;
     if(missing)return {error:'完整展演还有 '+missing+' 格没有覆盖。',code:'coverage'};
-    return {dancers};
+    return {dancers,distinctRouteCount:dancers.length};
   }
   function replay(size,dots,dancers,arrows,preferred=[]){
     const rules=createWaltzRules(size);
@@ -1143,7 +1184,7 @@ globalThis.createWaltzRules=createWaltzRules;
       return {error:'请检查公开箭头。'};
     const limit=proofLimit(difficulty),short=observations({size,dots,dancers,givens:pairs,difficulty}),D=root.WaltzDifficulty;
     const grade=D.measure(short,{target:difficulty,deadline:Math.min(deadline,Date.now()+(difficulty?4500:550))});
-    const puzzle={size,dots,dancers,givens:pairs,difficulty,inference:true,starts:[],goal:[-1,-1],ruleVersion,proofSteps:limit,minSteps,maxSteps};
+    const puzzle={size,dots,dancers,distinctRouteCount:full.distinctRouteCount,givens:pairs,difficulty,inference:true,starts:[],goal:[-1,-1],ruleVersion,proofSteps:limit,minSteps,maxSteps};
     if(grade.path){
       if(difficulty&&grade.level!==difficulty)return {code:'level',error:'仅看前 '+limit+' 步，实测为「'+D.summary(grade)+'」，不符合所选难度。'};
       puzzle.arrows=D.certify(short,grade,true);
@@ -3703,8 +3744,7 @@ globalThis.WaltzLevelLayouts=[
         }
         arrows[i]=p.arrows[i];
       }
-      const path=team.points.slice(1);
-      return {team,cells:[...cells(team)],rejects,key:[path.join('/'),path.reverse().join('/')].sort()[0]};
+      return {team,cells:[...cells(team)],rejects,key:r.routeKey(team)};
     }
     return {wanted,row};
   }
@@ -3910,7 +3950,7 @@ globalThis.WaltzLevelLayouts=[
     const I=root.WaltzInference,S=root.WaltzShort,r=createWaltzRules(p.size),pool=[],seen=new Set();
     let prefixes=0,tailNodes=0,entryCap=Infinity,entryUntil=deadline;
     const signature=t=>JSON.stringify([t.points.slice(0,I.proofLimit(p)+1),t.split.slice(0,1)]);
-        function children(t,dots,consume,compact=false){
+    function children(t,dots,consume,mode){
       const pos=t.points.at(-1),options=[];
       const occupied=new Set([...t.points.slice(1),...t.split.flatMap((axis,j)=>r.splitFeet(t.points[3*j+3],axis))].map(String));
       for(const d of S.shuffle([0,1,2,3])){
@@ -3924,7 +3964,11 @@ globalThis.WaltzLevelLayouts=[
           options.push({team:{...t,points,moves,split:axis===null?t.split:[...t.split,axis]},dots:next.dots,cost});
         }
       }
-      if(compact)options.sort((a,b)=>a.cost-b.cost);
+      if(mode==='compact')options.sort((a,b)=>a.cost-b.cost);
+      if(mode==='wide'){
+        for(const a of options)a.score=r.routeMetrics(a.team).score;
+        options.sort((a,b)=>b.score-a.score);
+      }
       for(const {team,dots:next} of options)if(consume(team,next))return true;
       return false;
     }
@@ -3932,17 +3976,30 @@ globalThis.WaltzLevelLayouts=[
       if(Date.now()>=entryUntil||prefixes>=entryCap||pool.length>=2400)return;
       if(t.moves.length===I.proofLimit(p)){
         const key=signature(t);if(seen.has(key))return;seen.add(key);prefixes++;
-        let budget=500,found=0;
-        function tail(team,state){
-          if(--budget<0||Date.now()>=entryUntil||found>=3)return true;tailNodes++;
-          if(team.moves.length>=(p.minSteps??5)){
-            const exits=r.ports(team.points.at(-1),state);
-            if(exits.length){pool.push({...team,exitDir:exits[0]});return ++found>=3;}
+        // Keep compact tails for crowded boards, and independently explore
+        // wider tails. A legal exit does not preclude a longer legal dance.
+        const sampled=new Set();
+        for(const mode of ['compact','wide']){
+          let budget=250,found=0;
+          function tail(team,state){
+            if(--budget<0||Date.now()>=entryUntil||pool.length>=2400)return true;
+            tailNodes++;
+            if(team.moves.length>=(p.minSteps??5)){
+              const exits=r.ports(team.points.at(-1),state);
+              if(exits.length){
+                const k=JSON.stringify([team.points,team.split]);
+                if(!sampled.has(k)){
+                  sampled.add(k);pool.push({...team,exitDir:exits[0]});
+                  if(++found>=2)return true;
+                }
+              }
+            }
+            if(team.moves.length>=p.maxSteps)return false;
+            return children(team,state,tail,mode);
           }
-          if(team.moves.length>=p.maxSteps)return false;
-          return children(team,state,tail,true);
+          tail(t,dots);
         }
-        tail(t,dots);return;
+        return;
       }
       children(t,dots,(team,state)=>{prefix(team,state);return false;});
     }
@@ -4026,7 +4083,7 @@ globalThis.WaltzLevelLayouts=[
     const I=root.WaltzInference,S=root.WaltzShort,r=createWaltzRules(p.size),choose=cluePlanner(p);
     const foot=t=>new Set([...t.points.slice(1),...t.split.flatMap((axis,j)=>r.splitFeet(t.points[3*j+3],axis))].map(([x,y])=>x+y*p.size));
     const prefix=t=>JSON.stringify([t.points.slice(0,I.proofLimit(p)+1),t.split.slice(0,1)]);
-    const rows=pool.map(t=>({t,cells:foot(t),prefix:prefix(t)}));
+    const rows=pool.map(t=>({t,cells:foot(t),prefix:prefix(t),key:r.routeKey(t)}));
     const initial=choose(p,count,pinned);let current=p,needed=count,shown=initial;
     if(!shown)for(needed=count+1;needed<p.size*p.size&&Date.now()<deadline;needed++){shown=choose(p,needed,pinned);if(shown)break;}
     if(!shown)return null;
@@ -4034,10 +4091,11 @@ globalThis.WaltzLevelLayouts=[
     while(needed>count&&Date.now()<deadline){
       const counts=I.traffic(p.size,current.dancers).cells.map(s=>s.size);let improved=false;
       outer:for(const i of S.shuffle(Array.from({length:20},(_,i)=>i))){
+        const occupied=new Set(current.dancers.filter((_,j)=>j!==i).map(r.routeKey));
         const old=current.dancers[i],cells=foot(old),seen=new Set([prefix(old)]);cells.forEach(c=>counts[c]--);
         for(const a of S.shuffle(rows.slice())){
           if(Date.now()>=deadline)break;
-          if(seen.has(a.prefix)||[...a.cells].some(c=>counts[c]>=I.maxVisitors)||[...cells].some(c=>!counts[c]&&!a.cells.has(c)))continue;
+          if(occupied.has(a.key)||seen.has(a.prefix)||[...a.cells].some(c=>counts[c]>=I.maxVisitors)||[...cells].some(c=>!counts[c]&&!a.cells.has(c)))continue;
           seen.add(a.prefix);stats.attempts=(stats.attempts??0)+1;
           const candidate={...current,dancers:current.dancers.map((t,j)=>i===j?{...a.t,id:j+1}:t)};
           const cellsNext=choose(candidate,needed-1,pinned);if(!cellsNext)continue;
@@ -4084,8 +4142,6 @@ globalThis.WaltzLevelLayouts=[
   const I=root.WaltzInference,S=root.WaltzShort;
   const indices=n=>Array.from({length:n},(_,i)=>i);
   function check(p,cells,level,deadline){
-    const signature=t=>[t.points.slice(1).join('/'),t.points.slice(1).reverse().join('/')].sort()[0];
-    if(new Set(p.dancers.map(signature)).size!==I.maxTeams)return {error:'有舞队路线完全重合。'};
     return I.verify({size:p.size,minSteps:p.minSteps??5,maxSteps:p.maxSteps,dots:p.dots,dancers:p.dancers,givens:cells.map(i=>[i,p.arrows[i]])},level,deadline);
   }
   function opening(p){
@@ -4975,41 +5031,207 @@ var require_browser_utils = __commonJS({
   }
 });
 
+// src/base/core/route-changes.cjs
+var require_route_changes = __commonJS({
+  "src/base/core/route-changes.cjs"(exports, module) {
+    "use strict";
+    var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    function compare(before, after) {
+      return after.flatMap((team, i) => {
+        const old = before[i], pathChanged = !same(team.points.slice(1), old.points.slice(1)), splitChanged = !same(team.split, old.split), entryChanged = !same(team.points.slice(0, 2), old.points.slice(0, 2)), exitChanged = team.exitDir !== old.exitDir;
+        if (!pathChanged && !splitChanged && !entryChanged && !exitChanged) return [];
+        return [{
+          id: team.id,
+          pathChanged,
+          splitChanged,
+          entryChanged,
+          exitChanged,
+          before: { entry: old.points.slice(0, 2), exitDir: old.exitDir, lastCell: old.points.at(-1) },
+          after: { entry: team.points.slice(0, 2), exitDir: team.exitDir, lastCell: team.points.at(-1) }
+        }];
+      });
+    }
+    module.exports = { compare };
+  }
+});
+
 // src/base/core/choreography.cjs
 var require_choreography = __commonJS({
   "src/base/core/choreography.cjs"(exports, module) {
     "use strict";
-    function inspect(record, config, onProgress = () => {
-    }, budgetMs = 2e3) {
-      const api2 = require_core(), D = api2.engine.WaltzDots;
-      const input = { ...record, minSteps: config.minSteps, maxSteps: config.maxSteps, difficulty: config.difficulty };
-      const start = Date.now(), deadline = start + budgetMs, stats = { performed: true, budgetMs };
-      onProgress?.(`\u6B63\u5728\u4E3B\u52A8\u641C\u7D22\u5176\u4ED6\u53EF\u7528\u821E\u6B65\uFF0C\u5E76\u590D\u6838\u63A8\u7406\u96BE\u5EA6\u3001\u524D${api2.engine.WaltzInference.proofLimit(config.difficulty)}\u6B65\u552F\u4E00\u89E3\u548C\u5B8C\u6574\u5C55\u6F14\u2026`);
-      const alternative = D.replan(input, deadline, stats, D.quality(input));
-      stats.searchMs = Date.now() - start;
-      stats.changedTeams = [];
-      stats.alternativeRoutes = [];
-      if (alternative) {
-        try {
-          const { private: p } = api2.compile(config, alternative);
-          const changed = p.dancers.filter((t, i) => JSON.stringify([t.points, t.split]) !== JSON.stringify([record.dancers[i].points, record.dancers[i].split]));
-          stats.found = changed.length > 0;
-          if (stats.found) {
-            stats.changedTeams = changed.map((t) => t.id);
-            stats.alternativeRoutes = changed;
-            stats.validation = "\u5B8C\u6574\u6821\u9A8C\u901A\u8FC7";
+    var movement = (t) => JSON.stringify([t.points, t.split, t.exitDir]);
+    var same = (a, b) => a === b || movement(a) === movement(b);
+    var byId = (cast, changes2) => {
+      const next = cast.slice(), seen = /* @__PURE__ */ new Set();
+      for (const t of changes2) {
+        if (!Number.isInteger(t.id) || t.id < 1 || t.id > cast.length || seen.has(t.id)) throw Error("\u5907\u9009\u821E\u961F\u7F16\u53F7\u65E0\u6548");
+        seen.add(t.id);
+        next[t.id - 1] = t;
+      }
+      return next;
+    };
+    function footprint(r, t) {
+      return new Set([...t.points.slice(1), ...t.split.flatMap((a, i) => r.splitFeet(t.points[3 * i + 3], a))].map(([x, y]) => x + y * r.N));
+    }
+    function* tails(p, t, r, I, deadline) {
+      const first = I.observed(t, p), trace = r.submissionTrace(p, first), last = trace.steps.at(-1);
+      if (!last || trace.error || trace.failure) return;
+      const stack = [{ t: first, dots: new Set((last.split ?? last.land).dots) }];
+      while (stack.length && Date.now() < deadline) {
+        const { t: a, dots } = stack.pop(), at = a.points.at(-1), n = a.moves.length;
+        const exits = n >= p.minSteps ? r.ports(at, dots) : [];
+        yield exits.length ? { ...a, exitDir: exits.includes(t.exitDir) ? t.exitDir : exits[0] } : null;
+        if (n >= p.maxSteps) continue;
+        const next = [];
+        for (let d = 0; d < 4; d++) {
+          const land = r.land(p, dots, at, d);
+          if (land.reason) continue;
+          const points = [...a.points, land.dest];
+          if (I.pacingError(points)) continue;
+          for (const axis of (n + 1) % 3 ? [null] : [0, 1, 2, 3]) {
+            const step = axis === null ? land : r.pointSplit(p, land.dots, land.dest, axis);
+            if (step.reason) continue;
+            const team = { id: t.id, points, moves: [...a.moves, d], split: axis === null ? a.split : [...a.split, axis] };
+            next.push({ t: team, dots: step.dots, score: r.routeMetrics(team).score, order: Math.random() });
           }
-        } catch (e) {
-          stats.found = false;
-          stats.validationError = e.message;
+        }
+        stack.push(...next.sort((a2, b) => a2.score - b.score || a2.order - b.order));
+      }
+    }
+    function inspect(record, config, onProgress = () => {
+    }, budgetMs = 3500, pool = [], joint = [], restore = null) {
+      const api2 = require_core(), { WaltzInference: I, WaltzDots: D, WaltzGraded: G, WaltzLong: L } = api2.engine;
+      const p = { ...record, ...config }, r = api2.engine.createWaltzRules(p.size), cast = p.dancers;
+      const start = Date.now(), deadline = start + budgetMs, options = [], seen = /* @__PURE__ */ new Set(), baseKeys = cast.map(r.routeKey);
+      const prefix = (t) => JSON.stringify([t.points.slice(0, I.proofLimit(p) + 1), t.split.slice(0, 1)]);
+      const prefixes = cast.map(prefix), foot = cast.map((t) => footprint(r, t)), counts = I.traffic(p.size, cast).cells.map((c) => c.size);
+      const quality = cast.map((t) => r.routeMetrics(t).score), opening = G.opening(p).direct.length;
+      const signature = (teams) => JSON.stringify(teams.map(r.routeKey).sort());
+      seen.add(signature(cast));
+      const stats = { performed: true, budgetMs, options, routeCandidates: 0, verifiedCandidates: 0 };
+      onProgress("\u6B63\u5728\u9010\u961F\u67E5\u627E\u5907\u9009\u8DEF\u7EBF\uFF0C\u6BD4\u8F83\u843D\u811A\u683C\u6570\u548C\u8DE8\u5EA6\uFF0C\u5E76\u6838\u5BF9\u6574\u9898\u2026");
+      function consider(teams, returnToOriginal = false) {
+        const sig = signature(teams);
+        if (seen.has(sig) || r.routeConflicts(teams).length) return;
+        const changed = teams.flatMap((t, i) => same(t, cast[i]) ? [] : [i]);
+        if (!changed.some((i) => r.routeKey(teams[i]) !== baseKeys[i])) return;
+        let verified;
+        try {
+          if (changed.every((i) => prefix(teams[i]) === prefixes[i])) {
+            const full = I.prepare(p.size, teams.map((t) => t.points), teams.map((t) => t.split), p.maxSteps, p.minSteps);
+            if (full.error) return;
+            verified = cast.slice();
+            for (const i of changed) {
+              const { id, points, moves, split } = full.dancers[i], exitDir = teams[i].exitDir;
+              if (![0, 1, 2, 3].includes(exitDir)) return;
+              const t = { id, points, moves, split, exitDir }, trace = r.submissionTrace(p, t);
+              if (trace.error || trace.failure) return;
+              verified[i] = t;
+            }
+          } else {
+            const out = api2.compile(config, { ...record, dancers: teams });
+            if (!returnToOriginal && out.report.openingCells.length < opening) return;
+            verified = out.private.dancers;
+          }
+        } catch {
+          return;
+        }
+        const changes2 = verified.filter((t, i) => !same(t, cast[i]));
+        const gain = changes2.reduce((sum, t) => sum + r.routeMetrics(t).score - quality[t.id - 1], 0);
+        seen.add(sig);
+        options.push({ changes: changes2, gain });
+        stats.verifiedCandidates++;
+      }
+      if (restore) consider(restore, true);
+      for (const teams of joint) consider(teams);
+      const slots = foot.map((old, i) => ({
+        must: [...old].filter((c) => counts[c] === 1),
+        blocked: new Set(counts.flatMap((n, c) => n >= I.maxVisitors && !foot[i].has(c) ? [c] : []))
+      }));
+      const fits = (i, cells) => slots[i].must.every((c) => cells.has(c)) && ![...cells].some((c) => slots[i].blocked.has(c));
+      const replace = (i, t) => byId(cast, [{ ...t, id: i + 1 }]);
+      const blocked = cast.map(() => []), tried = cast.map(() => /* @__PURE__ */ new Set());
+      function single(i, t, cells, keepBlocked = false) {
+        const key = r.routeKey(t);
+        if (key === baseKeys[i] || baseKeys.includes(key)) return;
+        const variant = JSON.stringify([t.points, t.split]);
+        if (tried[i].has(variant)) return;
+        tried[i].add(variant);
+        stats.routeCandidates++;
+        if (fits(i, cells)) consider(replace(i, t));
+        else if (keepBlocked) blocked[i].push({ t, cells, key, score: r.routeMetrics(t).score });
+      }
+      const it = cast.map((t) => tails(p, t, r, I, start + budgetMs * 0.4));
+      while (it.length && Date.now() < start + budgetMs * 0.4) {
+        for (let j = it.length - 1; j >= 0; j--) {
+          const { value: t, done } = it[j].next();
+          if (done) it.splice(j, 1);
+          else if (t) single(t.id - 1, t, footprint(r, t), true);
         }
       }
-      stats.elapsedMs = Date.now() - start;
+      for (const list of blocked) list.sort((a, b) => b.score - a.score);
+      const pairs = [];
+      for (let i = 0; i < cast.length; i++) for (let j = i + 1; j < cast.length; j++) {
+        if (blocked[i].length && blocked[j].length) pairs.push([i, j]);
+      }
+      const pairEnd = Math.min(deadline, Date.now() + budgetMs * 0.16);
+      for (let k = 0; pairs.length && Date.now() < pairEnd; k++) {
+        for (let n = pairs.length - 1; n >= 0 && Date.now() < pairEnd; n--) {
+          const [i, j] = pairs[n], a = blocked[i], b = blocked[j];
+          if (k >= a.length * b.length) {
+            pairs.splice(n, 1);
+            continue;
+          }
+          const x = a[Math.floor(k / b.length)], y = b[k % b.length];
+          if (x.key === y.key) continue;
+          if (counts.some((c, h) => {
+            const v = c - foot[i].has(h) - foot[j].has(h) + x.cells.has(h) + y.cells.has(h);
+            return v < 1 || v > I.maxVisitors;
+          })) continue;
+          consider(byId(cast, [{ ...x.t, id: i + 1 }, { ...y.t, id: j + 1 }]));
+        }
+      }
+      const samples = [...pool, ...L.candidates(p, Math.min(deadline, Date.now() + budgetMs * 0.09))];
+      const ranked = samples.map((t) => ({ t, cells: footprint(r, t), score: r.routeMetrics(t).score })).sort((a, b) => b.score - a.score);
+      const order = quality.map((_, i) => i).sort((a, b) => quality[a] - quality[b]);
+      const queues = order.map((i) => ({ i, rows: ranked.filter((a) => fits(i, a.cells)), at: 0 }));
+      while (queues.length && Date.now() < start + budgetMs * 0.82) {
+        for (let j = queues.length - 1; j >= 0 && Date.now() < start + budgetMs * 0.82; j--) {
+          const q = queues[j], a = q.rows[q.at++];
+          if (!a) queues.splice(j, 1);
+          else single(q.i, a.t, a.cells);
+        }
+      }
+      if (Date.now() < deadline) {
+        const alternative = D.replan(p, deadline, {}, D.quality(p));
+        if (alternative) consider(alternative.dancers);
+      }
+      options.sort((a, b) => b.gain - a.gain || a.changes.length - b.changes.length);
+      stats.found = options.length > 0;
+      stats.alternativeRoutes = options[0]?.changes ?? [];
+      stats.changedTeams = stats.alternativeRoutes.map((t) => t.id);
+      if (stats.found) stats.validation = "\u5B8C\u6574\u6821\u9A8C\u901A\u8FC7";
+      stats.elapsedMs = stats.searchMs = Date.now() - start;
       stats.status = stats.found ? "verified-alternative" : Date.now() >= deadline ? "time-limit" : "candidate-search-ended";
-      stats.summary = stats.found ? `\u627E\u5230\u53EF\u66FF\u4EE3\u7F16\u6392\uFF0C\u6D89\u53CA ${stats.changedTeams.length} \u7EC4\u821E\u961F\uFF1B\u539F\u7F16\u6392\u4FDD\u7559\u3002` : "\u672C\u6B21\u641C\u7D22\u672A\u627E\u5230\u901A\u8FC7\u5B8C\u6574\u6821\u9A8C\u7684\u66FF\u4EE3\u7F16\u6392\uFF0C\u4E0D\u4EE3\u8868\u4E0D\u5B58\u5728\u5176\u4ED6\u821E\u6B65\u3002";
+      stats.summary = "\u672C\u6B21\u627E\u5230 " + options.length + " \u5957\u53EF\u7528\u66FF\u6362\u65B9\u6848\u3002\u641C\u7D22\u53D7\u65F6\u95F4\u548C\u5019\u9009\u8303\u56F4\u9650\u5236\uFF0C\u53EF\u91CD\u65B0\u641C\u7D22\u3002";
       return stats;
     }
-    module.exports = { inspect };
+    function review(record, option, onProgress = () => {
+    }, previousOptions = []) {
+      const api2 = require_core(), r = api2.engine.createWaltzRules(record.size);
+      const cast = record.dancers, chosen = option ? byId(cast, option.changes) : cast;
+      onProgress("\u6B63\u5728\u590D\u6838\u6574\u9898\u7684\u8DEF\u7EBF\u3001\u96BE\u5EA6\u3001\u552F\u4E00\u89E3\u3001\u6FC0\u5149\u548C\u8FDB\u51FA\u573A\u2026");
+      const out = api2.compile(record.settings, { ...record, dancers: chosen });
+      const prior = [];
+      for (const other of previousOptions) {
+        const next = byId(out.private.dancers, other.changes);
+        if (!r.routeConflicts(next).length) prior.push(next);
+      }
+      out.report.routeChanges = require_route_changes().compare(cast, out.private.dancers);
+      out.report.choreographyCheck = inspect(out.private, record.settings, onProgress, 5e3, [], prior, option ? cast : null);
+      return out;
+    }
+    module.exports = { inspect, review };
   }
 });
 
@@ -5073,8 +5295,7 @@ var require_exact = __commonJS({
         families[byPrefix.get(key)].rows.push(i);
         lookup.set(JSON.stringify([team.points, team.split]), i);
         const cells = [...new Set([...team.points.slice(1), ...team.split.flatMap((axis, j) => r.splitFeet(team.points[3 * j + 3], axis))].map(([x, y]) => x + y * p.size))];
-        const path = team.points.slice(1);
-        return { team, cells, key: [path.join("/"), path.slice().reverse().join("/")].sort()[0] };
+        return { team, cells, score: r.routeMetrics(team).score };
       });
       let hints;
       if (p.givens?.length === config.clueCount && (!config.pinCenter || p.givens.some(([i]) => i === I.centerIndex(config.size)))) {
@@ -5136,7 +5357,8 @@ var require_exact = __commonJS({
           const { selectedRows, publicCells } = result.selection;
           try {
             if (selectedRows.length !== 20 || publicCells.length !== s.clueCount || new Set(selectedRows).size !== 20) throw Error("\u6C42\u89E3\u5668\u8FD4\u56DE\u7684\u6570\u91CF\u4E0D\u7B26");
-            const candidate = { ...p, dancers: selectedRows.map((j, i) => ({ ...input.rows[j].team, id: i + 1 })), givens: publicCells.map((i) => [i, p.arrows[i]]) };
+            const dancersFor = (indices) => indices.map((j, i) => ({ ...input.rows[j].team, id: i + 1 }));
+            const candidate = { ...p, dancers: dancersFor(selectedRows), givens: publicCells.map((i) => [i, p.arrows[i]]) };
             onProgress(`\u5DF2\u53D6\u5F97\u7CBE\u786E\u7F16\u6392\uFF0C\u6B63\u5728\u72EC\u7ACB\u590D\u6838\u524D${scope}\u6B65\u552F\u4E00\u89E3\u3001${s.difficulty}\u96BE\u5EA6\u548C\u5B8C\u6574\u6FC0\u5149\u53D8\u5316\u2026`);
             let out = api2.compile(s, candidate);
             const solvedDots = out.private.dots.length;
@@ -5150,7 +5372,8 @@ var require_exact = __commonJS({
             } catch {
             }
             out.report.exactSolver = { ...result.solver, used: true, attempts: attempts.length, rejectedCandidates: exclusions.length, elapsedMs: Date.now() - start, independentlyVerified: true, solverDotCount: solvedDots, finalDotCount: out.private.dots.length, postprocessed: out.private.dots.length !== solvedDots };
-            out.report.choreographyCheck = require_choreography().inspect(out.private, s, onProgress);
+            const alternatives = result.selection.originalRows ? [dancersFor(result.selection.originalRows)] : [];
+            out.report.choreographyCheck = require_choreography().inspect(out.private, s, onProgress, 3500, input.rows.map((row) => row.team), alternatives);
             out.report.exactSolver.elapsedMs = Date.now() - start;
             return out;
           } catch (e) {
@@ -5225,6 +5448,7 @@ var require_core = __commonJS({
         dotCount: dots.length,
         dotSlots: (size + 1) ** 2,
         travel: I.travel(p.dancers),
+        distinctRouteCount: p.distinctRouteCount,
         maxVisitors: I.traffic(size, p.dancers).peak,
         distribution: spread,
         openingCells: opening.direct.map((x) => x.cell),
@@ -5282,30 +5506,6 @@ var require_core = __commonJS({
       };
     }
     module.exports = { generate, compile, verify, toLayout, settings, engine };
-  }
-});
-
-// src/base/core/route-changes.cjs
-var require_route_changes = __commonJS({
-  "src/base/core/route-changes.cjs"(exports, module) {
-    "use strict";
-    var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    function compare(before, after) {
-      return after.flatMap((team, i) => {
-        const old = before[i], pathChanged = !same(team.points.slice(1), old.points.slice(1)), splitChanged = !same(team.split, old.split), entryChanged = !same(team.points.slice(0, 2), old.points.slice(0, 2)), exitChanged = team.exitDir !== old.exitDir;
-        if (!pathChanged && !splitChanged && !entryChanged && !exitChanged) return [];
-        return [{
-          id: team.id,
-          pathChanged,
-          splitChanged,
-          entryChanged,
-          exitChanged,
-          before: { entry: old.points.slice(0, 2), exitDir: old.exitDir, lastCell: old.points.at(-1) },
-          after: { entry: team.points.slice(0, 2), exitDir: team.exitDir, lastCell: team.points.at(-1) }
-        }];
-      });
-    }
-    module.exports = { compare };
   }
 });
 
@@ -5414,11 +5614,13 @@ self.onmessage = async ({ data: { action, data } }) => {
     let result;
     if (action === "generate") {
       progress("\u6B63\u5728\u52A0\u8F7D\u6D4F\u89C8\u5668\u6C42\u89E3\u5668\uFF0C\u9996\u6B21\u4F7F\u7528\u9700\u8981\u4E0B\u8F7D\u8BA1\u7B97\u6A21\u5757\u2026");
-      const { solve } = await import("./solver.js");
+      const { solve } = await import("./solver.js?v=c2dab74486584a22");
       result = await import_core.default.generate(data.settings, progress, { solve, perSolveSeconds: 12 });
     } else if (action === "import") {
       progress("\u6B63\u5728\u6839\u636E\u5B8C\u6574\u8DEF\u7EBF\u91CD\u65B0\u63A8\u7406\u5E76\u6838\u5BF9\u914D\u7F6E\u2026");
       result = import_core.default.verify(data.record);
+    } else if (action === "options" || action === "choose") {
+      result = await import_choreography.default.review(data.record, data.option, progress, data.previousOptions);
     } else if (action === "verify") {
       const prior = data.preferredCast ?? data.record.dancers;
       const record = { ...data.record, dancers: data.record.dancers.map((t, i) => import_core.default.engine.WaltzDots.preferPorts(data.record, t, prior[i])) };

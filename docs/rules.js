@@ -325,6 +325,41 @@ function createWaltzRules(N=10) {
       pairingOK:true,expected};
   }
 
+  // Compare the complete ordered landings, including the first board cell.
+  // Entry outside the board, exit direction and split axes do not change the path.
+  function routeKey(team) {
+    // Direction matters. Walking the same cells in reverse is allowed.
+    return JSON.stringify(team.points.slice(1));
+  }
+
+  // Only moving the dancers counts here. Toe taps and the off-board
+  // starting position do not enlarge the visible travel of their bodies.
+  function routeMetrics(team) {
+    const path=team.points.slice(1),steps=path.length;
+    const points=[...new Map(path.map(q=>[String(q),q])).values()];
+    const cells=points.length,repeats=steps-cells;
+    let farthest=0;
+    for(let i=0;i<cells;i++)for(let j=0;j<i;j++){
+      const [x,y]=points[i],[u,v]=points[j];
+      farthest=Math.max(farthest,(x-u)**2+(y-v)**2);
+    }
+    const span=Math.round(Math.sqrt(farthest)*10)/10;
+    // One additional landing cell and one grid unit of span carry similar weight.
+    const score=Math.max(1,10*cells+Math.round(12*span)-4*repeats);
+    return {cells,span,steps,repeats,score};
+  }
+
+  function routeConflicts(dancers) {
+    const groups=new Map();
+    dancers.forEach((team,index)=>{
+      if(!team?.points || team.points.length<2)return; // empty editor row
+      const key=routeKey(team);
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(index+1);
+    });
+    return [...groups.values()].filter(teams=>teams.length>1).map(teams=>({teams}));
+  }
+
   function uniquePairs(board,dancers=board.dancers) {
     const first=dancers.filter(team=>team.side===0);
     const second=dancers.filter(team=>team.side===1);
@@ -341,7 +376,7 @@ function createWaltzRules(N=10) {
     return new Set(matches.map(match=>match.b)).size===second.length?matches:null;
   }
 
-  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
+  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,routeKey,routeMetrics,routeConflicts,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
 }
 
 if(typeof module!=='undefined'&&module.exports)module.exports=createWaltzRules();

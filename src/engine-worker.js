@@ -14,6 +14,8 @@ self.onmessage=async({data:{action,data}})=>{
     }else if(action==='import'){
       progress('正在根据完整路线重新推理并核对配置…');
       result=api.verify(data.record);
+    }else if(action==='options'||action==='choose'){
+      result=await choreography.review(data.record,data.option,progress,data.previousOptions);
     }else if(action==='verify'){
       const prior=data.preferredCast??data.record.dancers;
       const record={...data.record,dancers:data.record.dancers.map((t,i)=>api.engine.WaltzDots.preferPorts(data.record,t,prior[i]))};

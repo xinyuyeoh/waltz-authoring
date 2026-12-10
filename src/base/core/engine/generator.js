@@ -355,10 +355,16 @@
       }
       dancers.push({id,side:i%2,points,moves,split});
     }
+    // This belongs only to complete performances. Shared inference prefixes are legal.
+    const conflicts=rules.routeConflicts(dancers);
+    if(conflicts.length){
+      const groups=conflicts.map(({teams})=>'第 '+teams.join('、')+' 组').join('，');
+      return {code:'duplicate-route',conflicts,error:groups+'路线重复。请改变至少一步落脚位置或顺序，允许反向走。'};
+    }
     const load=traffic(size,dancers);if(load.error)return load;
     const missing=load.cells.filter(c=>!c.size).length;
     if(missing)return {error:'完整展演还有 '+missing+' 格没有覆盖。',code:'coverage'};
-    return {dancers};
+    return {dancers,distinctRouteCount:dancers.length};
   }
   function replay(size,dots,dancers,arrows,preferred=[]){
     const rules=createWaltzRules(size);
@@ -398,7 +404,7 @@
       return {error:'请检查公开箭头。'};
     const limit=proofLimit(difficulty),short=observations({size,dots,dancers,givens:pairs,difficulty}),D=root.WaltzDifficulty;
     const grade=D.measure(short,{target:difficulty,deadline:Math.min(deadline,Date.now()+(difficulty?4500:550))});
-    const puzzle={size,dots,dancers,givens:pairs,difficulty,inference:true,starts:[],goal:[-1,-1],ruleVersion,proofSteps:limit,minSteps,maxSteps};
+    const puzzle={size,dots,dancers,distinctRouteCount:full.distinctRouteCount,givens:pairs,difficulty,inference:true,starts:[],goal:[-1,-1],ruleVersion,proofSteps:limit,minSteps,maxSteps};
     if(grade.path){
       if(difficulty&&grade.level!==difficulty)return {code:'level',error:'仅看前 '+limit+' 步，实测为「'+D.summary(grade)+'」，不符合所选难度。'};
       puzzle.arrows=D.certify(short,grade,true);

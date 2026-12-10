@@ -4,7 +4,7 @@
     const I=root.WaltzInference,S=root.WaltzShort,r=createWaltzRules(p.size),pool=[],seen=new Set();
     let prefixes=0,tailNodes=0,entryCap=Infinity,entryUntil=deadline;
     const signature=t=>JSON.stringify([t.points.slice(0,I.proofLimit(p)+1),t.split.slice(0,1)]);
-        function children(t,dots,consume,compact=false){
+    function children(t,dots,consume,mode){
       const pos=t.points.at(-1),options=[];
       const occupied=new Set([...t.points.slice(1),...t.split.flatMap((axis,j)=>r.splitFeet(t.points[3*j+3],axis))].map(String));
       for(const d of S.shuffle([0,1,2,3])){
@@ -18,7 +18,11 @@
           options.push({team:{...t,points,moves,split:axis===null?t.split:[...t.split,axis]},dots:next.dots,cost});
         }
       }
-      if(compact)options.sort((a,b)=>a.cost-b.cost);
+      if(mode==='compact')options.sort((a,b)=>a.cost-b.cost);
+      if(mode==='wide'){
+        for(const a of options)a.score=r.routeMetrics(a.team).score;
+        options.sort((a,b)=>b.score-a.score);
+      }
       for(const {team,dots:next} of options)if(consume(team,next))return true;
       return false;
     }
@@ -26,17 +30,30 @@
       if(Date.now()>=entryUntil||prefixes>=entryCap||pool.length>=2400)return;
       if(t.moves.length===I.proofLimit(p)){
         const key=signature(t);if(seen.has(key))return;seen.add(key);prefixes++;
-        let budget=500,found=0;
-        function tail(team,state){
-          if(--budget<0||Date.now()>=entryUntil||found>=3)return true;tailNodes++;
-          if(team.moves.length>=(p.minSteps??5)){
-            const exits=r.ports(team.points.at(-1),state);
-            if(exits.length){pool.push({...team,exitDir:exits[0]});return ++found>=3;}
+        // Keep compact tails for crowded boards, and independently explore
+        // wider tails. A legal exit does not preclude a longer legal dance.
+        const sampled=new Set();
+        for(const mode of ['compact','wide']){
+          let budget=250,found=0;
+          function tail(team,state){
+            if(--budget<0||Date.now()>=entryUntil||pool.length>=2400)return true;
+            tailNodes++;
+            if(team.moves.length>=(p.minSteps??5)){
+              const exits=r.ports(team.points.at(-1),state);
+              if(exits.length){
+                const k=JSON.stringify([team.points,team.split]);
+                if(!sampled.has(k)){
+                  sampled.add(k);pool.push({...team,exitDir:exits[0]});
+                  if(++found>=2)return true;
+                }
+              }
+            }
+            if(team.moves.length>=p.maxSteps)return false;
+            return children(team,state,tail,mode);
           }
-          if(team.moves.length>=p.maxSteps)return false;
-          return children(team,state,tail,true);
+          tail(t,dots);
         }
-        tail(t,dots);return;
+        return;
       }
       children(t,dots,(team,state)=>{prefix(team,state);return false;});
     }
@@ -120,7 +137,7 @@
     const I=root.WaltzInference,S=root.WaltzShort,r=createWaltzRules(p.size),choose=cluePlanner(p);
     const foot=t=>new Set([...t.points.slice(1),...t.split.flatMap((axis,j)=>r.splitFeet(t.points[3*j+3],axis))].map(([x,y])=>x+y*p.size));
     const prefix=t=>JSON.stringify([t.points.slice(0,I.proofLimit(p)+1),t.split.slice(0,1)]);
-    const rows=pool.map(t=>({t,cells:foot(t),prefix:prefix(t)}));
+    const rows=pool.map(t=>({t,cells:foot(t),prefix:prefix(t),key:r.routeKey(t)}));
     const initial=choose(p,count,pinned);let current=p,needed=count,shown=initial;
     if(!shown)for(needed=count+1;needed<p.size*p.size&&Date.now()<deadline;needed++){shown=choose(p,needed,pinned);if(shown)break;}
     if(!shown)return null;
@@ -128,10 +145,11 @@
     while(needed>count&&Date.now()<deadline){
       const counts=I.traffic(p.size,current.dancers).cells.map(s=>s.size);let improved=false;
       outer:for(const i of S.shuffle(Array.from({length:20},(_,i)=>i))){
+        const occupied=new Set(current.dancers.filter((_,j)=>j!==i).map(r.routeKey));
         const old=current.dancers[i],cells=foot(old),seen=new Set([prefix(old)]);cells.forEach(c=>counts[c]--);
         for(const a of S.shuffle(rows.slice())){
           if(Date.now()>=deadline)break;
-          if(seen.has(a.prefix)||[...a.cells].some(c=>counts[c]>=I.maxVisitors)||[...cells].some(c=>!counts[c]&&!a.cells.has(c)))continue;
+          if(occupied.has(a.key)||seen.has(a.prefix)||[...a.cells].some(c=>counts[c]>=I.maxVisitors)||[...cells].some(c=>!counts[c]&&!a.cells.has(c)))continue;
           seen.add(a.prefix);stats.attempts=(stats.attempts??0)+1;
           const candidate={...current,dancers:current.dancers.map((t,j)=>i===j?{...a.t,id:j+1}:t)};
           const cellsNext=choose(candidate,needed-1,pinned);if(!cellsNext)continue;

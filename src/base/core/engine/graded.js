@@ -4,8 +4,6 @@
   const I=root.WaltzInference,S=root.WaltzShort;
   const indices=n=>Array.from({length:n},(_,i)=>i);
   function check(p,cells,level,deadline){
-    const signature=t=>[t.points.slice(1).join('/'),t.points.slice(1).reverse().join('/')].sort()[0];
-    if(new Set(p.dancers.map(signature)).size!==I.maxTeams)return {error:'有舞队路线完全重合。'};
     return I.verify({size:p.size,minSteps:p.minSteps??5,maxSteps:p.maxSteps,dots:p.dots,dancers:p.dancers,givens:cells.map(i=>[i,p.arrows[i]])},level,deadline);
   }
   function opening(p){
