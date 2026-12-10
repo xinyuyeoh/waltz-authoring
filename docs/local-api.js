@@ -221,7 +221,7 @@ async function commit(action, before, result) {
   });
 }
 function begin(action, data, before, release) {
-  const worker = new Worker(new URL('./engine-worker.js?v=99ff7ed704ee398b',import.meta.url),{type:'module'});
+  const worker = new Worker(new URL('./engine-worker.js?v=45e6f13e683cc078',import.meta.url),{type:'module'});
   const item = job = {id:crypto.randomUUID(),status:'running',text:'正在计算并完整复核…'};
   let settling = false;
   function finish(status,text,code) {

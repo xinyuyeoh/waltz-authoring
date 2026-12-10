@@ -5669,7 +5669,7 @@ self.onmessage = async ({ data: { action, data } }) => {
     let result;
     if (action === "generate") {
       progress("\u6B63\u5728\u52A0\u8F7D\u6D4F\u89C8\u5668\u6C42\u89E3\u5668\uFF0C\u9996\u6B21\u4F7F\u7528\u9700\u8981\u4E0B\u8F7D\u8BA1\u7B97\u6A21\u5757\u2026");
-      const { solve } = await import("./solver.js?v=99ff7ed704ee398b");
+      const { solve } = await import("./solver.js?v=45e6f13e683cc078");
       result = await import_core.default.generate(data.settings, progress, { solve, perSolveSeconds: 12 });
     } else if (action === "import") {
       progress("\u6B63\u5728\u6839\u636E\u5B8C\u6574\u8DEF\u7EBF\u91CD\u65B0\u63A8\u7406\u5E76\u6838\u5BF9\u914D\u7F6E\u2026");

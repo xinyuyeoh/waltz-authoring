@@ -83,7 +83,7 @@
 #optionList button .chosen-mark{color:#98f0d3;font-weight:650}
 .pick-buttons,#replacePicks,#selectedTeams{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .pick-buttons{margin:10px 0 14px}
-#addTeam{background:#a4e8f3;border-color:#b9f5ff;color:#072638;font-weight:650}
+
 #replacePicks{margin:0 0 12px;padding:10px;border-radius:8px;border:1px solid #aa8549;background:#322919;color:#ffdf91}
 #replaceMessage{flex:1 1 220px}
 #acceptReplacement{color:#ffdf91;border-color:#aa8549}
@@ -124,3 +124,15 @@
  .option-card svg{max-height:clamp(210px,calc(100vh - 448px),320px)}
  .option-actions{padding:9px 0 12px}
 }
+/* Recommendation describes travel. The checked card is the actual choice. */
+#teamDecision{font-size:.95rem;color:#a5efd7;font-weight:650;margin:5px 0}
+#optionBoards .option-card{cursor:pointer;border-color:#42596b;background:#081827}
+#optionBoards .option-card.will-use{border-color:#66dfba;box-shadow:inset 0 0 0 1px #66dfba;background:#0c272d}
+#optionBoards .option-card:not(.will-use):hover{border-color:#a0cce2}
+.route-choice{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.route-choice h3{margin:0}
+.route-choice button{padding:8px 12px;font-weight:650;color:#d9eeff;background:#193349;border:1px solid #6b99b5}
+.route-choice button[aria-pressed=true]{background:#91e9ce;border-color:#91e9ce;color:#062d26}
+.route-choice button:focus-visible{outline:3px solid white;outline-offset:2px}
+#selectedCount{overflow-wrap:anywhere}
+@media(max-width:610px){.route-choice button{min-height:42px}}

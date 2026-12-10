@@ -1,4 +1,4 @@
-import {localFetch} from './local-api.js?v=99ff7ed704ee398b';
+import {localFetch} from './local-api.js?v=45e6f13e683cc078';
 import {parseTransfer} from './transfer.js';
 let transfer=null;
 const $=id=>document.getElementById(id),clone=x=>structuredClone(x),ARROWS=['↑','→','↓','←'],NAMES={intro:'入门',easy:'简单',medium:'中等',hard:'困难'},COLORS=WaltzOverview.colors;
@@ -166,19 +166,22 @@ function currentSelection(){
   if(savedSelection?.key===key)return savedSelection;
   let saved;
   try{saved=JSON.parse(sessionStorage.getItem(pickStorage));}catch{}
-  const picks=new Map();
+  const picks=new Map(),kept=new Set();
   if(saved?.key===key&&Array.isArray(saved.picks)){
     for(const item of saved.picks){
       if(Number.isInteger(item?.index)&&Number.isInteger(item.id)&&optionList()[item.index]?.changes.some(t=>t.id===item.id))picks.set(item.id,item.index);
     }
+    for(const id of Array.isArray(saved.kept)?saved.kept:[]){
+      if(Number.isInteger(id)&&id>=1&&id<=20&&!picks.has(id))kept.add(id);
+    }
   }else if(saved){try{sessionStorage.removeItem(pickStorage);}catch{}}
-  return savedSelection={key,picks,job:saved?.key===key?saved.job:null,error:saved?.key===key?String(saved.error||''):''};
+  return savedSelection={key,picks,kept,job:saved?.key===key?saved.job:null,error:saved?.key===key?String(saved.error||''):''};
 }
 const selectedRows=picks=>Array.from(picks,([id,index])=>({id,index})).sort((a,b)=>a.id-b.id);
 function saveSelection(){
-  const {key,picks,job,error}=currentSelection();
+  const {key,picks,kept,job,error}=currentSelection();
   try{
-    if(picks.size)sessionStorage.setItem(pickStorage,JSON.stringify({key,picks:selectedRows(picks),job,error}));
+    if(picks.size||kept.size)sessionStorage.setItem(pickStorage,JSON.stringify({key,picks:selectedRows(picks),kept:[...kept],job,error}));
     else sessionStorage.removeItem(pickStorage);
   }catch{} // Keep the in-memory list if this browser blocks session storage.
 }
@@ -197,18 +200,22 @@ function reviewPick(id){
   $('optionFilter').value=String(id);drawOptions();
   $('optionTeams').scrollIntoView({block:'start'});
 }
-function changePicks(ids,remove=false,confirmed=false){
+function changePicks(ids,remove=false,confirmed=false,keep=false){
   const c=comparing;
-  const replaced=ids.filter(id=>c.picks.has(id)&&c.picks.get(id)!==c.index);
+  const kept=currentSelection().kept;
+  const replaced=ids.filter(id=>(c.picks.has(id)&&c.picks.get(id)!==c.index)||(ids.length>1&&kept.has(id)));
   if(!remove&&replaced.length&&!confirmed){
-    $('replaceMessage').textContent='以下选择会改为方案 '+(c.index+1)+'。'+replaced.map(id=>`${teamLabel(id)} 原选方案 ${c.picks.get(id)+1}`).join('，')+'。';
+    $('replaceMessage').textContent='以下选择会改为方案 '+(c.index+1)+'。'+replaced.map(id=>teamLabel(id)+(kept.has(id)?' 已选择保留当前路线':' 原选方案 '+(c.picks.get(id)+1))).join('，')+'。';
     $('replacePicks').hidden=false;
     $('acceptReplacement').onclick=()=>changePicks(ids,false,true);
     $('chooseOption').disabled=true;
     $('acceptReplacement').focus();
     return;
   }
-  for(const id of ids)remove?c.picks.delete(id):c.picks.set(id,c.index);
+  for(const id of ids){
+    if(remove)c.picks.delete(id);else c.picks.set(id,c.index);
+    if(keep)kept.add(id);else kept.delete(id);
+  }
   currentSelection().error='';
   saveSelection();drawPicks();renderOptions();
 }
@@ -216,21 +223,33 @@ function drawPicks(){
   const c=comparing,{team,entries,index}=c.rows.find(x=>x.index===c.index);
   const chosen=c.picks.get(team.id),same=chosen===index;
   $('replacePicks').hidden=true;
-  $('addTeam').textContent=same?`移除 ${teamLabel(team.id)}`:chosen===undefined?`加入 ${teamLabel(team.id)}`:`替换 ${teamLabel(team.id)} 的方案 ${chosen+1}`;
-  $('addTeam').onclick=()=>changePicks([team.id],same);
+  const kept=currentSelection().kept,original=chosen===undefined;
+  const left=$('keepTeam'),right=$('addTeam');
+  left.textContent=kept.has(team.id)?'✓ 已保留当前路线':'保留当前路线';
+  right.textContent=same?'✓ 已选方案 '+(index+1):'选用方案 '+(index+1);
+  for(const [button,active] of [[left,original],[right,same]]){
+    button.setAttribute('aria-pressed',String(active));
+    button.closest('.option-card').classList.toggle('will-use',active);
+  }
+  left.onclick=()=>changePicks([team.id],true,false,true);
+  right.onclick=()=>changePicks([team.id]);
+  $('teamDecision').textContent=teamLabel(team.id)+(original?
+    (kept.has(team.id)?' 已保留当前路线，无需应用这队。':' 默认使用当前路线。'):
+    ' 将使用方案 '+(chosen+1)+(same?'。':'。当前预览的方案 '+(index+1)+' 尚未选用。'));
   $('addGroup').hidden=entries.length===1;
-  $('addGroup').textContent=`整套加入 · ${entries.length} 组`;
+  $('addGroup').textContent=`整套选用方案 ${index+1} · ${entries.length} 组`;
   $('addGroup').disabled=entries.every(x=>c.picks.get(x.team.id)===index);
   $('addGroup').onclick=()=>changePicks(entries.map(x=>x.team.id));
   const {picks,issues}=checkSelection(c);
-  $('selectedCount').textContent=`已选 ${picks.length} / 20 组`+(picks.length?' · 点队号回看':'');
+  $('selectedCount').textContent=`待更换 ${picks.length} 组`+(kept.size?' · 已指定保留 '+[...kept].sort((a,b)=>a-b).map(teamLabel).join('、'):'')+(picks.length?' · 点队号回看':'');
   $('selectedTeams').innerHTML=picks.map(({id,index})=>
     `<span class="selected-team"><button data-review-pick="${id}" title="回看这支舞队的已选方案">${teamLabel(id)} · 方案 ${index+1}</button><button data-remove-pick="${id}" aria-label="移除 ${teamLabel(id)}">×</button></span>`).join('');
-  $('clearPicks').hidden=!picks.length;
+  $('clearPicks').hidden=!picks.length&&!kept.size;
+  $('keepRoute').textContent=picks.length?'暂不应用':'完成，保留当前编排';
   const previous=currentSelection().error;
   $('selectionStatus').className=issues.length||previous?'warn':'';
   $('selectionStatus').textContent=issues.length?'可以继续调整。'+issues.join(' '):previous?`上次未能应用，清单已保留。${previous}`:
-    picks.length?'未选舞队保留原路线。应用时复核唯一解、难度和开局。成功后可撤销，正式导出前需重新确认。':'逐队加入清单，可混选不同方案。关闭对比后，本标签页会保留本题当前版本的清单。';
+    picks.length?'未选舞队保留原路线。应用时复核唯一解、难度和开局。成功后可撤销，正式导出前需重新确认。':'当前没有需要更换的舞队。可继续选其他队，或直接关闭窗口。';
   $('chooseOption').disabled=!picks.length||!!issues.length||!!optionBlock();
   $('chooseOption').textContent=picks.length?`校验并应用 ${picks.length} 组`:'校验并应用';
   for(const b of $('optionList').children){
@@ -268,7 +287,7 @@ function optionCard(p,t,m,label,recommended,key){
     .replace('refX="5"','refX="'+(5+Math.min(5.6,42/p.size))+'"')
     .replaceAll('id="arrow"',`id="arrow-${key}"`).replaceAll('url(#arrow)',`url(#arrow-${key})`);
   const path=t.points.slice(1).map(q=>point(q,p.size)).join(' → ');
-  return `<article class="option-card ${key}"><h3>${label}${recommended?'<span class="pick">推荐</span>':''}</h3>
+  return `<article class="option-card ${key}"><div class="route-choice"><h3>${label}${recommended?'<span class="pick">推荐</span>':''}</h3><button type="button" id="${key==='before'?'keepTeam':'addTeam'}"></button></div>
     <dl>${[['落脚格数',m.cells],['最大跨度',Number(m.span).toFixed(1)],['总步数',m.steps]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${board}<p class="option-path">${esc(path)}</p>
     <p class="option-ports">入场 ${ARROWS[t.moves[0]]}　离场 ${ARROWS[t.exitDir]}　重复落脚 ${m.repeats} 次</p>
@@ -295,11 +314,11 @@ function openOptions(){
   $('dialog').classList.add('options-dialog');
   modal('备选路线',`<div id="optionBrowser"><div class="option-layout">
     <section class="option-picker"><label>按舞队查看<select id="optionFilter"><option value="0">全部 · ${list.length} 套</option>${ids.map(id=>`<option value="${id}">${teamLabel(id)} · ${byTeam.get(id)} 套</option>`).join('')}</select></label>
-    <p class="option-caption">点方案看对比，再点「加入」选中这队。切换舞队可继续选，最后一起应用。</p>
+    <p class="option-caption">点列表只看预览。请在想用的路线图上选择「保留当前路线」或「选用方案」。金色「推荐」仅供参考。</p>
     <div id="optionList" aria-label="备选方案"></div></section>
     <section class="option-detail"><div class="pick-header"><div id="optionTeams"></div>
-    <div class="pick-buttons"><button id="addTeam"></button><button id="addGroup"></button></div></div>
-    <div id="optionImpact"></div>
+    <div class="pick-buttons"><button id="addGroup"></button></div></div>
+    <div id="teamDecision" role="status"></div><div id="optionImpact"></div>
     <div id="replacePicks" hidden><span id="replaceMessage"></span><button id="acceptReplacement">确认替换</button><button id="cancelReplacement">取消</button></div>
     <div id="optionBoards"></div>
     <p class="option-caption">落脚格数按不同格子计算。跨度是相距最远的两个落脚格中心之间的直线距离，单位为格。图中数字是步序，金色虚线表示双分点地。</p></section>
@@ -319,7 +338,7 @@ function openOptions(){
     comparing.filter=+b.dataset.optionTeam;$('optionFilter').value=String(comparing.filter);drawOptions();
   };
   $('cancelReplacement').onclick=drawPicks;
-  $('clearPicks').onclick=()=>changePicks([...comparing.picks.keys()],true);
+  $('clearPicks').onclick=()=>{currentSelection().kept.clear();changePicks([...comparing.picks.keys()],true);};
   $('selectedTeams').onclick=e=>{
     const review=e.target.closest('[data-review-pick]'),remove=e.target.closest('[data-remove-pick]');
     if(review)reviewPick(+review.dataset.reviewPick);
@@ -355,8 +374,16 @@ function drawComparison(){
     entries.map(x=>`<button data-option-team="${x.team.id}" aria-pressed="${x.team.id===team.id}">${teamLabel(x.team.id)}</button>`).join('');
   $('optionBoards').innerHTML=optionCard(p,old,current,'当前路线',path&&current.score===c.best.get(team.id),'before')+
     optionCard(p,team,m,`方案 ${index+1}`,path&&m.score===c.best.get(team.id),'after');
-  const details=entries.map(x=>teamLabel(x.team.id)+' '+x.detail).join('。');
-  $('optionImpact').textContent=(entries.length>1?'可单独选一队，也可整套加入。':'')+details+'。';
+  // Clicking the diagram and its own button have exactly the same effect.
+  for(const id of ['keepTeam','addTeam']){
+    const button=$(id),card=button.closest('.option-card');
+    card.onclick=e=>{
+      if(!e.target.closest('button')&&!window.getSelection()?.toString())button.click();
+    };
+  }
+  const entry=entries.find(x=>x.team.id===team.id);
+  $('optionImpact').textContent='方案 '+(index+1)+' 对本队的改动为「'+entry.detail+'」。'+
+    (entries.length>1?'图上的选择只影响本队。整套选用会同时更换上方列出的 '+entries.length+' 组。':'');
   drawPicks();
 }
 async function submitOption(action){
