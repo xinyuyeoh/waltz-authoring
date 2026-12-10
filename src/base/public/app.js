@@ -21,7 +21,7 @@ function adopt(s,reset=false){const changed=!state||s.revision!==state.revision;
   render();}
 function modifications(){if(!draft||!state.bundle)return {add:[],remove:[]};const base=state.bundle.private.dots;return {add:draft.dots.filter(i=>!base.includes(i)),remove:base.filter(i=>!draft.dots.includes(i))};}
 function mark(){dirty=true;render();}
-async function start(action,data={}){if(['generate','sample','import'].includes(action)&&pendingEdits())throw Error('请先完成当前调整或验证路线，或点击“放弃本次草稿”');const r=await api(action,{...data,revision:state.revision});lastJob=r.id;if(action==='import'&&transfer)transfer.id=r.id;status('正在完整计算与校验…');await refresh();watch();}
+async function start(action,data={}){if(['generate','sample','import'].includes(action)&&pendingEdits())throw Error('请先完成当前调整或验证路线，或点击“放弃本次草稿”');const r=await api(action,{...data,revision:state.revision});lastJob=r.id;if(action==='choose'){currentSelection().job=r.id;saveSelection();}if(action==='import'&&transfer)transfer.id=r.id;status('正在完整计算与校验…');await refresh();watch();}
 async function refresh(){const s=await api('state');token=s.token;adopt(s);return s;}
 async function watch(){if(polling)return;polling=true;try{while(true){await new Promise(ok=>setTimeout(ok,650));const s=await refresh();if(s.job?.status==='running'){status(s.job.text);continue;}if(transfer&&s.job?.id===transfer.id&&s.job.status==='done'){
       const saved=transfer;transfer=null;
@@ -37,7 +37,11 @@ async function watch(){if(polling)return;polling=true;try{while(true){await new 
       break;
     }
     transfer=null;
-    if(s.job?.status==='failed')status(s.job.error,true);else if(s.job?.status==='done'){status('校验通过。'+(optionList().length?'有 '+optionList().length+' 套备选路线可查看。':'')+(s.approved?'已确认使用，可导出。':'可查看报告，再点击“验证并使用”。'));}else if(s.job?.status==='cancelled')status(s.job.text);break;}}catch(e){status('读取本机工作区失败：'+e.message+'。重新载入后可恢复已保存的题目。',true);}finally{polling=false;render();}}
+    if(s.job?.status==='failed'){
+      const selection=currentSelection(),keep=selection.picks.size&&selection.job===s.job.id;
+      if(keep){selection.error=s.job.error;saveSelection();}
+      status(s.job.error+(keep?' 已保留清单，请打开「备选路线」继续调整。':''),true);
+    }else if(s.job?.status==='done'){status('校验通过。'+(optionList().length?'有 '+optionList().length+' 套备选路线可查看。':'')+(s.approved?'已确认使用，可导出。':'可查看报告，再点击“验证并使用”。'));}else if(s.job?.status==='cancelled')status(s.job.text);break;}}catch(e){status('读取本机工作区失败：'+e.message+'。重新载入后可恢复已保存的题目。',true);}finally{polling=false;render();}}
 function row(label,value,cls=''){return `<div class="row"><dt>${label}</dt><dd class="${cls}">${value}</dd></div>`;}
 function routeReview(){
   if(!draft)return {warning:'',count:0};
@@ -154,6 +158,87 @@ function optionBlock(){
   if(optionSending||state.job?.status==='running')return '正在计算，请稍候。';
   return '';
 }
+// Persist only the plan references. A revision change invalidates their indices.
+const pickStorage='waltz.routePicks.v1';
+let savedSelection;
+function currentSelection(){
+  const key=JSON.stringify([state.questionId,state.revision]);
+  if(savedSelection?.key===key)return savedSelection;
+  let saved;
+  try{saved=JSON.parse(sessionStorage.getItem(pickStorage));}catch{}
+  const picks=new Map();
+  if(saved?.key===key&&Array.isArray(saved.picks)){
+    for(const item of saved.picks){
+      if(Number.isInteger(item?.index)&&Number.isInteger(item.id)&&optionList()[item.index]?.changes.some(t=>t.id===item.id))picks.set(item.id,item.index);
+    }
+  }else if(saved){try{sessionStorage.removeItem(pickStorage);}catch{}}
+  return savedSelection={key,picks,job:saved?.key===key?saved.job:null,error:saved?.key===key?String(saved.error||''):''};
+}
+const selectedRows=picks=>Array.from(picks,([id,index])=>({id,index})).sort((a,b)=>a.id-b.id);
+function saveSelection(){
+  const {key,picks,job,error}=currentSelection();
+  try{
+    if(picks.size)sessionStorage.setItem(pickStorage,JSON.stringify({key,picks:selectedRows(picks),job,error}));
+    else sessionStorage.removeItem(pickStorage);
+  }catch{} // Keep the in-memory list if this browser blocks session storage.
+}
+function checkSelection(c){
+  const picks=selectedRows(c.picks),p=state.bundle.private;
+  const cast=p.dancers.map(t=>{
+    if(!c.picks.has(t.id))return t;
+    return optionList()[c.picks.get(t.id)]?.changes.find(x=>x.id===t.id);
+  });
+  const issues=cast.some(t=>!t)?['备选已更新，请重新查看。']:picks.length?createWaltzRules(p.size).selectionIssues(cast):[];
+  return {picks,issues};
+}
+function reviewPick(id){
+  const c=comparing;
+  c.index=c.picks.get(id);c.filter=id;
+  $('optionFilter').value=String(id);drawOptions();
+  $('optionTeams').scrollIntoView({block:'start'});
+}
+function changePicks(ids,remove=false,confirmed=false){
+  const c=comparing;
+  const replaced=ids.filter(id=>c.picks.has(id)&&c.picks.get(id)!==c.index);
+  if(!remove&&replaced.length&&!confirmed){
+    $('replaceMessage').textContent='以下选择会改为方案 '+(c.index+1)+'。'+replaced.map(id=>`${teamLabel(id)} 原选方案 ${c.picks.get(id)+1}`).join('，')+'。';
+    $('replacePicks').hidden=false;
+    $('acceptReplacement').onclick=()=>changePicks(ids,false,true);
+    $('chooseOption').disabled=true;
+    $('acceptReplacement').focus();
+    return;
+  }
+  for(const id of ids)remove?c.picks.delete(id):c.picks.set(id,c.index);
+  currentSelection().error='';
+  saveSelection();drawPicks();renderOptions();
+}
+function drawPicks(){
+  const c=comparing,{team,entries,index}=c.rows.find(x=>x.index===c.index);
+  const chosen=c.picks.get(team.id),same=chosen===index;
+  $('replacePicks').hidden=true;
+  $('addTeam').textContent=same?`移除 ${teamLabel(team.id)}`:chosen===undefined?`加入 ${teamLabel(team.id)}`:`替换 ${teamLabel(team.id)} 的方案 ${chosen+1}`;
+  $('addTeam').onclick=()=>changePicks([team.id],same);
+  $('addGroup').hidden=entries.length===1;
+  $('addGroup').textContent=`整套加入 · ${entries.length} 组`;
+  $('addGroup').disabled=entries.every(x=>c.picks.get(x.team.id)===index);
+  $('addGroup').onclick=()=>changePicks(entries.map(x=>x.team.id));
+  const {picks,issues}=checkSelection(c);
+  $('selectedCount').textContent=`已选 ${picks.length} / 20 组`+(picks.length?' · 点队号回看':'');
+  $('selectedTeams').innerHTML=picks.map(({id,index})=>
+    `<span class="selected-team"><button data-review-pick="${id}" title="回看这支舞队的已选方案">${teamLabel(id)} · 方案 ${index+1}</button><button data-remove-pick="${id}" aria-label="移除 ${teamLabel(id)}">×</button></span>`).join('');
+  $('clearPicks').hidden=!picks.length;
+  const previous=currentSelection().error;
+  $('selectionStatus').className=issues.length||previous?'warn':'';
+  $('selectionStatus').textContent=issues.length?'可以继续调整。'+issues.join(' '):previous?`上次未能应用，清单已保留。${previous}`:
+    picks.length?'未选舞队保留原路线。应用时复核唯一解、难度和开局。成功后可撤销，正式导出前需重新确认。':'逐队加入清单，可混选不同方案。关闭对比后，本标签页会保留本题当前版本的清单。';
+  $('chooseOption').disabled=!picks.length||!!issues.length||!!optionBlock();
+  $('chooseOption').textContent=picks.length?`校验并应用 ${picks.length} 组`:'校验并应用';
+  for(const b of $('optionList').children){
+    const row=c.list[+b.dataset.optionIndex];
+    const ids=row.entries.filter(x=>c.picks.get(x.team.id)===row.index).map(x=>teamLabel(x.team.id));
+    const mark=b.querySelector('.chosen-mark');mark.hidden=!ids.length;mark.textContent='已选 '+ids.join('、');
+  }
+}
 function optionChange(p,rules,team){
   const old=p.dancers.find(t=>t.id===team.id),path=rules.routeKey(old)!==rules.routeKey(team);
   const changes=[];
@@ -172,8 +257,10 @@ function renderOptions(){
   $('viewOptions').disabled=!!reason||!options.length;
   $('viewOptions').textContent=options.length?`备选路线 · ${options.length} 套`:'备选路线';
   $('searchOptions').disabled=!!reason;
-  $('optionSummary').textContent=reason||(options.length?`${ids.length} 组可更换路线，涉及 ${ids.map(teamLabel).join('、')}。点击「备选路线」逐队对比。`:
+  $('optionSummary').textContent=reason||(options.length?`${ids.length} 组可更换路线，涉及 ${ids.map(teamLabel).join('、')}。可逐队对比，混选后一起应用。`:
     state?.needsRevalidation?'请重新搜索并复核当前题目，再选择备选路线。':Array.isArray(report?.options)?'本次未找到可用备选，可以重新搜索。':'点击「重新搜索」，为当前题目寻找其他可用路线。');
+  const count=state&&currentSelection().picks.size;
+  if(count)$('optionSummary').textContent=`已选 ${count} 组，尚未应用。`+$('optionSummary').textContent;
 }
 function optionCard(p,t,m,label,recommended,key){
   const board=boardSVG({...p,dancers:[t]},{mode:'team',pure:true,steps:true,title:label})
@@ -203,15 +290,23 @@ function openOptions(){
   if(!list.length)throw Error('请先重新搜索备选路线。');
   const focus=Number($('team').value)+1;
   const ids=[...byTeam.keys()].sort((a,b)=>a-b);
-  comparing={revision:state.revision,questionId:state.questionId,list,best,filter:byTeam.has(focus)?focus:0,index:null};
+  const picks=currentSelection().picks,first=selectedRows(picks)[0];
+  comparing={revision:state.revision,questionId:state.questionId,list,best,picks,filter:first?.id??(byTeam.has(focus)?focus:0),index:first?.index??null};
   $('dialog').classList.add('options-dialog');
   modal('备选路线',`<div id="optionBrowser"><div class="option-layout">
     <section class="option-picker"><label>按舞队查看<select id="optionFilter"><option value="0">全部 · ${list.length} 套</option>${ids.map(id=>`<option value="${id}">${teamLabel(id)} · ${byTeam.get(id)} 套</option>`).join('')}</select></label>
-    <p class="option-caption">优先展示落脚格更多、跨度更大的路线。推荐会同时比较该队当前路线。</p>
+    <p class="option-caption">点方案看对比，再点「加入」选中这队。切换舞队可继续选，最后一起应用。</p>
     <div id="optionList" aria-label="备选方案"></div></section>
-    <section class="option-detail"><div id="optionTeams"></div><div id="optionBoards"></div>
+    <section class="option-detail"><div class="pick-header"><div id="optionTeams"></div>
+    <div class="pick-buttons"><button id="addTeam"></button><button id="addGroup"></button></div></div>
+    <div id="optionImpact"></div>
+    <div id="replacePicks" hidden><span id="replaceMessage"></span><button id="acceptReplacement">确认替换</button><button id="cancelReplacement">取消</button></div>
+    <div id="optionBoards"></div>
     <p class="option-caption">落脚格数按不同格子计算。跨度是相距最远的两个落脚格中心之间的直线距离，单位为格。图中数字是步序，金色虚线表示双分点地。</p></section>
-    </div><div class="option-actions"><div id="optionImpact" role="status"></div><button id="keepRoute">保留当前路线</button><button class="primary" id="chooseOption"></button></div></div>`);
+    </div><div class="option-actions">
+    <div class="pick-tray"><strong id="selectedCount"></strong> <button id="clearPicks">清空清单</button>
+    <div id="selectedTeams" aria-label="已选清单，点击舞队回看方案"></div><div id="selectionStatus" role="status"></div></div>
+    <button id="keepRoute">暂不应用</button><button class="primary" id="chooseOption"></button></div></div>`);
   $('optionFilter').value=String(comparing.filter);
   $('optionFilter').onchange=e=>{comparing.filter=+e.target.value;comparing.index=null;drawOptions();};
   $('optionList').onclick=e=>{
@@ -222,6 +317,13 @@ function openOptions(){
   $('optionTeams').onclick=e=>{
     const b=e.target.closest('[data-option-team]');if(!b)return;
     comparing.filter=+b.dataset.optionTeam;$('optionFilter').value=String(comparing.filter);drawOptions();
+  };
+  $('cancelReplacement').onclick=drawPicks;
+  $('clearPicks').onclick=()=>changePicks([...comparing.picks.keys()],true);
+  $('selectedTeams').onclick=e=>{
+    const review=e.target.closest('[data-review-pick]'),remove=e.target.closest('[data-remove-pick]');
+    if(review)reviewPick(+review.dataset.reviewPick);
+    else if(remove)changePicks([+remove.dataset.removePick],true);
   };
   $('keepRoute').onclick=()=>$('dialog').close();
   $('chooseOption').onclick=run(()=>submitOption('choose'));
@@ -239,7 +341,7 @@ function drawOptions(){
   $('optionList').innerHTML=rows.map(({index,entries,team,m,path,detail})=>`<button data-option-index="${index}" aria-pressed="${index===c.index}">
     <strong>方案 ${index+1} · ${teamLabel(team.id)}${path&&m.score===c.best.get(team.id)?'<span class="pick">推荐</span>':''}</strong>
     <span>${esc(detail)}</span><span>${m.cells} 格 · 跨度 ${Number(m.span).toFixed(1)} · ${m.steps} 步</span>
-    ${entries.length>1?`<small>联动 ${entries.map(x=>teamLabel(x.team.id)).join('、')}</small>`:''}</button>`).join('');
+    ${entries.length>1?`<small>联动 ${entries.map(x=>teamLabel(x.team.id)).join('、')}</small>`:''}<small class="chosen-mark" hidden></small></button>`).join('');
   drawComparison();
   const active=$('optionList').querySelector('[aria-pressed="true"]');
   if(active)$('optionList').scrollTop=active.offsetTop;
@@ -254,8 +356,8 @@ function drawComparison(){
   $('optionBoards').innerHTML=optionCard(p,old,current,'当前路线',path&&current.score===c.best.get(team.id),'before')+
     optionCard(p,team,m,`方案 ${index+1}`,path&&m.score===c.best.get(team.id),'after');
   const details=entries.map(x=>teamLabel(x.team.id)+' '+x.detail).join('。');
-  $('optionImpact').textContent=(entries.length>1?'以下改动将一起应用。':'')+details+'。采用后会复核整题，可撤销。正式导出前请重新确认。';
-  $('chooseOption').textContent=`采用方案 ${index+1}`;
+  $('optionImpact').textContent=(entries.length>1?'可单独选一队，也可整套加入。':'')+details+'。';
+  drawPicks();
 }
 async function submitOption(action){
   const reason=optionBlock();if(reason)throw Error(reason);
@@ -263,11 +365,14 @@ async function submitOption(action){
   if(action==='choose'){
     const c=comparing;
     if(!c||c.revision!==state.revision||c.questionId!==state.questionId||!optionList()[c.index])throw Error('题目已更新，请重新查看备选路线。');
-    data.index=c.index;$('dialog').close();
-  }
+    const {picks,issues}=checkSelection(c);
+    if(!picks.length||issues.length||!$('replacePicks').hidden)throw Error(issues.join(' ')||'请先确认要应用的清单。');
+    data.picks=picks;$('dialog').close();
+  }else if(currentSelection().picks.size&&!window.confirm('重新搜索成功后，当前未应用的清单会清空。继续搜索吗？'))return;
   optionSending=true;renderOptions();
   try{await start(action,data);}
   catch(e){
+    if(action==='choose'&&currentSelection().picks.size){currentSelection().error=e.message;saveSelection();}
     if(e.code==='STALE_QUESTION')remoteStale=true;
     if(e.code==='REVALIDATION_REQUIRED')state.needsRevalidation=true;
     throw e;

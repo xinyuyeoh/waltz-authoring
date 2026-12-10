@@ -77,6 +77,41 @@ async function run() {
     [{index:choices.length},400],[{index:'0'},400],[{index:0,record},400],[{index:0,questionId:'wrong'},409]]){
     check((await b.send('choose',{revision:s.revision,...params})).status===status,'拒绝不匹配或自带题目的切换请求');
   }
+  // Find two substitutions with the same observed prefixes as the sample.
+  // Their combination keeps its proof whenever occupancy and coverage hold.
+  const cast=s.bundle.private.dancers,rules=globalThis.createWaltzRules(s.bundle.private.size);
+  const prefix=t=>JSON.stringify([t.points.slice(0,5),t.split[0]]);
+  const singles=choices.flatMap(({changes},index)=>changes.filter(t=>prefix(t)===prefix(cast[t.id-1])).map(({id})=>({index,id})));
+  let picks,conflict;
+  outer:for(const x of singles) for(const y of singles){
+    if(x.index===y.index||x.id===y.id)continue;
+    try{rules.combinePicks(cast,choices,[x,y]);picks??=[x,y];}
+    catch{conflict??=[x,y];}
+    if(picks&&conflict)break outer;
+  }
+  check(picks&&conflict,'样题包含可合用的两队和互相冲突的两队');
+  const pickRequest={revision:s.revision,questionId:s.questionId,picks};
+  for(const [params,status] of [[{picks:conflict},400],[{picks:[picks[0],picks[0]]},400],
+    [{picks:[{...picks[0],points:[]}]},400],[{picks:[]},400],[{index:0},400],[{record},400],
+    [{questionId:undefined},400],[{questionId:'wrong'},409],[{revision:original.revision},409]]){
+    const response=await b.send('choose',{...pickRequest,...params});
+    if(response.status!==status || (status===400&&(await response.json()).code!=='INVALID_OPTION'))
+      throw Error('未拦截组合请求 '+JSON.stringify(params));
+  }
+  const untouched=await b.state();
+  check(untouched.revision===s.revision&&untouched.approved&&(await a.output(s)).ok,'冲突、重复队、伪造及过期组合均保留已确认原题');
+  const mixed=structuredClone(cast);
+  for(const {id,index} of picks)mixed[id-1]=choices[index].changes.find(t=>t.id===id);
+  s=await a.act('choose',pickRequest);
+  check(s.job.status==='done'&&s.questionId===original.questionId&&s.revision===pickRequest.revision+1&&
+    !s.approved&&s.canUndo&&!s.needsRevalidation&&!(await b.output(s)).ok&&s.bundle.report.routeChanges.length===2&&
+    JSON.stringify(s.bundle.private.dancers)===JSON.stringify(mixed),'跨方案仅替换勾选的两队，整题复核后等待确认');
+  check((await b.send('choose',pickRequest)).status===409,'另一页不能沿用旧列表下标');
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
+  check(s.approved&&JSON.stringify((await (await b.output(s)).json()).dancers)===JSON.stringify(mixed),'一次确认后导出两队新舞步');
+  s=await (await b.send('undo',{revision:s.revision})).json();
+  check(!s.approved&&s.canUndo===original.canUndo&&JSON.stringify(s.bundle.private.dancers)===JSON.stringify(cast)&&
+    JSON.stringify(s.bundle.report.choreographyCheck.options)===JSON.stringify(choices),'一次撤销恢复所有原舞步和备选列表');
   const expected=structuredClone(s.bundle.private.dancers);
   for(const t of choices[0].changes) expected[t.id-1]=t;
   s=await a.act('choose',{revision:s.revision,index:0});
@@ -90,21 +125,34 @@ async function run() {
   s=await (await b.send('undo',{revision:s.revision})).json();
   check(!s.approved && JSON.stringify(s.bundle.private)===JSON.stringify(original.bundle.private),'撤销采用可恢复原编排');
   s=await a.act('verify',{revision:s.revision,record:s.bundle.private});
-  await new Promise((resolve,reject)=>{
+  const recovered={changes:mixed.filter((t,i)=>picks.some(p=>p.id===i+1))};
+  const expire=()=>new Promise((resolve,reject)=>{
     const open=indexedDB.open('waltz-authoring-online');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result,tx=db.transaction('workspace','readwrite'),store=tx.objectStore('workspace'),get=store.get('current');
-      get.onsuccess=()=>{const v=get.result;v.validation.build='old';store.put(v,'current');};
+      get.onsuccess=()=>{
+        const v=get.result;
+        v.validation.build='old';
+        v.bundle.report.choreographyCheck.options=[recovered,null,{changes:[{id:999}]}];
+        store.put(v,'current');
+      };
       tx.oncomplete=()=>{db.close();resolve();}; tx.onabort=()=>reject(tx.error);
     };
   });
+  const recoveredOK=s=>s.bundle.report.choreographyCheck.options.some(o=>JSON.stringify(o.changes)===JSON.stringify(recovered.changes));
+  await expire();
   s=await b.state();
   check(s.needsRevalidation && !s.approved && (await b.output(s)).status===409,'旧版复核记录不能继续导出');
   check((await b.send('choose',{revision:s.revision,index:0})).status===409,'禁止直接采用未复核的旧备选');
+  check((await b.send('choose',{...pickRequest,revision:s.revision})).status===409,'禁止从旧版列表自选舞队');
   s=await b.act('options',{revision:s.revision});
-  check(s.job.status==='done' && !s.needsRevalidation && !s.approved && !(await b.output(s)).ok,
+  check(s.job.status==='done' && recoveredOK(s) && !s.needsRevalidation && !s.approved && !(await b.output(s)).ok,
     '旧题能重新搜索并复核，正式导出仍须人工确认');
+  await expire();
+  s=await a.act('verify',{revision:s.revision,record:s.bundle.private,recheckOptions:[]});
+  check(s.job.status==='done' && recoveredOK(s) && s.approved && (await b.output(s)).ok,
+    '直接验证原题也能复核并找回本地旧备选，忽略请求中自带的列表');
   log.textContent += '全部通过';
 }
 document.querySelector('#run').onclick = async e => {

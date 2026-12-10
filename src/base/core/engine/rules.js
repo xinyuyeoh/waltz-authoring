@@ -360,6 +360,59 @@ function createWaltzRules(N=10) {
     return [...groups.values()].filter(teams=>teams.length>1).map(teams=>({teams}));
   }
 
+  // Count each team once per cell, including both feet at each split.
+  // The editor and the final verifier use the very same visit sets.
+  function routeTraffic(dancers){
+    const cells=Array.from({length:N*N},()=>new Set());
+    for(const t of dancers){
+      const visit=q=>{if(inside(q))cells[q[1]*N+q[0]].add(t.id);};
+      t.points.forEach((q,i)=>{
+        visit(q);
+        const axis=t.split?.[i/3-1];
+        if(i&&i%3===0&&hasArrow(axis))splitFeet(q,axis).forEach(visit);
+      });
+    }
+    return cells;
+  }
+
+  // A partial selection may have temporary conflicts. Show all of them so
+  // another team can be added to free a cell or restore coverage.
+  function selectionIssues(cast,limit=5){
+    const issues=routeConflicts(cast).map(({teams})=>'第 '+teams.join('、')+' 组路线重复。');
+    const missing=[];
+    routeTraffic(cast).forEach((ids,i)=>{
+      const name=label([i%N,Math.floor(i/N)]);
+      if(!ids.size)missing.push(name);
+      if(ids.size>limit)issues.push(name+' 有 '+ids.size+' 组经过（'+[...ids].join('、')+' 号），每格最多 '+limit+' 组。');
+    });
+    if(missing.length)issues.push(missing.join('、')+' 没有舞队经过或点地。');
+    return issues;
+  }
+
+  // Resolve only references to the verified options for the active revision.
+  // An individual team may come from a joint alternative. The merged dance
+  // still needs the full proof, difficulty check and performance replay.
+  function combinePicks(cast,options,picks){
+    if(!Array.isArray(picks)||!picks.length||picks.length>cast.length)
+      throw Error('请至少选择一队，每队只能选一条路线。');
+    const selected=new Map();
+    for(const item of picks){
+      if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).length!==2||
+         !Object.hasOwn(item,'index')||!Object.hasOwn(item,'id'))throw Error('请选择列表中的舞队和方案。');
+      const {id,index}=item;
+      if(!Number.isSafeInteger(id)||id<1||id>cast.length||!Number.isSafeInteger(index)||index<0||index>=options.length)
+        throw Error('该舞队或备选方案不存在，请重新查看。');
+      if(selected.has(id))throw Error('第 '+id+' 组选择了多条路线，请只保留一条。');
+      const team=options[index]?.changes?.find(t=>t.id===id);
+      if(!team)throw Error('方案 '+(index+1)+' 不包含第 '+id+' 组的改动。');
+      selected.set(id,team);
+    }
+    const merged=cast.map(t=>selected.get(t.id)??t);
+    const issues=selectionIssues(merged);
+    if(issues.length)throw Error(issues.join(' '));
+    return {changes:merged.filter(t=>selected.has(t.id))};
+  }
+
   function uniquePairs(board,dancers=board.dancers) {
     const first=dancers.filter(team=>team.side===0);
     const second=dancers.filter(team=>team.side===1);
@@ -376,7 +429,7 @@ function createWaltzRules(N=10) {
     return new Set(matches.map(match=>match.b)).size===second.length?matches:null;
   }
 
-  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,routeKey,routeMetrics,routeConflicts,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
+  return {ports,outside,isEntry,N,lattice,deltas,splits,key,blocked,dotDelta,shift,sweepsLanding,route,check,land,splitBlock,splitFeet,splitSweep,pointSplit,soloTrace,submissionTrace,footprintCells,routeKey,routeMetrics,routeConflicts,routeTraffic,selectionIssues,combinePicks,uniquePairs,laserKey,laserEnds,finalPattern,judgeAnswer};
 }
 
 if(typeof module!=='undefined'&&module.exports)module.exports=createWaltzRules();

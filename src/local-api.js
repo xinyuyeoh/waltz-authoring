@@ -167,13 +167,23 @@ async function reviewInput(action,data,s) {
   if (!s.bundle) fail('请先生成或导入题目。');
   if (Object.hasOwn(data,'questionId') && data.questionId !== s.questionId)
     fail('题目已更新，请刷新后重新查看备选舞步。',409,'STALE_QUESTION');
-  const keys = action === 'choose' ? ['revision','questionId','index'] : ['revision','questionId'];
+  const keys = action === 'choose' ? ['revision','questionId','index','picks'] : ['revision','questionId'];
   if (Object.keys(data).some(k=>!keys.includes(k))) fail('备选舞步只能基于当前题目操作。',400,'INVALID_OPTION');
   const record = s.bundle.private;
   const verified = await current(s), saved = s.bundle.report?.choreographyCheck?.options;
-  const options = verified && Array.isArray(saved) ? saved : [];
+  const options = Array.isArray(saved) ? saved : [];
+  // Old suggestions can only be rechecked by the worker, never selected directly.
   if (action === 'options') return {record,option:null,previousOptions:options};
   if (!verified) fail('请先重新搜索备选舞步并复核当前题目。',409,'REVALIDATION_REQUIRED');
+  if (Object.hasOwn(data,'picks')) {
+    if (!Object.hasOwn(data,'questionId') || Object.hasOwn(data,'index'))
+      fail('自选舞队须提供题号，不能同时指定整套方案。',400,'INVALID_OPTION');
+    const rules = globalThis.createWaltzRules(record.size);
+    let option;
+    try {option = rules.combinePicks(record.dancers,options,data.picks);}
+    catch(e) {fail(e.message,400,'INVALID_OPTION');}
+    return {record,option,previousOptions:options};
+  }
   if (!Number.isInteger(data.index) || data.index<0 || !options[data.index]?.changes?.length)
     fail('该备选舞步不存在，请重新查看。',400,'INVALID_OPTION');
   return {record,option:options[data.index],previousOptions:options};
@@ -272,7 +282,10 @@ async function start(action,data) {
         }
       }
     }
-    const id = begin(action,{record,settings:data.settings,edit:data.edit,
+    const saved = s.bundle?.report?.choreographyCheck?.options;
+    const recheckOptions = action==='verify' && Array.isArray(saved) && saved.length && !(await current(s)) &&
+      recordKey(record)===recordKey(s.bundle.private) ? saved : undefined;
+    const id = begin(action,{record,settings:data.settings,edit:data.edit,recheckOptions,
       preferredCast:action === 'verify' ? s.bundle.private.dancers : undefined,
       history:s.history.map(x => x.bundle.private)},s,release);
     return json({id},202); // The worker retains the lock until commit, cancellation or failure.

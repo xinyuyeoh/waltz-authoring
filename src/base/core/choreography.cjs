@@ -163,13 +163,28 @@ function review(record,option,onProgress=()=>{},previousOptions=[]){
   const api=require('./index.cjs'),r=api.engine.createWaltzRules(record.size);
   const cast=record.dancers,chosen=option?byId(cast,option.changes):cast;
   onProgress('正在复核整题的路线、难度、唯一解、激光和进出场…');
-  const out=api.compile(record.settings,{...record,dancers:chosen});
+  let out;
+  try{
+    out=api.compile(record.settings,{...record,dancers:chosen});
+  }catch(error){
+    if(!option)throw error;
+    const ids=option.changes.map(t=>t.id).join('、');
+    throw Error('第 '+ids+' 组的组合未通过整题复核，原编排已保留。'+error.message);
+  }
   const prior=[];
   // Preserve previously offered alternatives on another search. After choosing,
   // keep independent substitutions when they are still compatible.
   for(const other of previousOptions){
-    const next=byId(out.private.dancers,other.changes);
-    if(!r.routeConflicts(next).length)prior.push(next);
+    // Older reports may supply search seeds only. Never copy their proof,
+    // approval or changes straight into the new report. inspect rechecks them
+    // against the freshly compiled board and reconstructs canonical moves.
+    if(!Array.isArray(other?.changes)||!other.changes.length||other.changes.length>cast.length)continue;
+    try{
+      const next=byId(out.private.dancers,other.changes);
+      if(other.changes.some(t=>!Array.isArray(t.points)||!Array.isArray(t.split)||
+        t.split.length!==Math.floor((t.points.length-1)/3)))continue;
+      if(!r.selectionIssues(next).length)prior.push(next);
+    }catch{/* Ignore damaged legacy entries without losing the current question. */}
   }
   out.report.routeChanges=require('./route-changes.cjs').compare(cast,out.private.dancers);
   out.report.choreographyCheck=inspect(out.private,record.settings,onProgress,5000,[],prior,option?cast:null);

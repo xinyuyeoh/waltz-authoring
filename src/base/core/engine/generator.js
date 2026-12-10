@@ -63,17 +63,7 @@
   // Count teams, not contacts. The start, every landing and both feet
   // belong to the same visit set for the whole performance.
   function traffic(size,dancers){
-    const rules=createWaltzRules(size),cells=Array.from({length:size*size},()=>new Set());
-    for(const t of dancers){
-      function visit([x,y]){
-        if(x>=0&&y>=0&&x<size&&y<size)cells[y*size+x].add(t.id);
-      }
-      t.points.forEach((point,i)=>{
-        visit(point);
-        if(i&&i%3===0&&turns.includes(t.split?.[i/3-1]))
-          rules.splitFeet(point,t.split[i/3-1]).forEach(visit);
-      });
-    }
+    const cells=createWaltzRules(size).routeTraffic(dancers);
     const peak=Math.max(...cells.map(c=>c.size)),over=cells.findIndex(c=>c.size>maxVisitors);
     if(over<0)return {cells,peak};
     const name=String.fromCharCode(65+over%size)+(Math.floor(over/size)+1),ids=[...cells[over]];

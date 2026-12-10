@@ -19,7 +19,7 @@ self.onmessage=async({data:{action,data}})=>{
     }else if(action==='verify'){
       const prior=data.preferredCast??data.record.dancers;
       const record={...data.record,dancers:data.record.dancers.map((t,i)=>api.engine.WaltzDots.preferPorts(data.record,t,prior[i]))};
-      result=api.compile(record.settings,record);
+      result=data.recheckOptions?.length?choreography.review(record,null,progress,data.recheckOptions):api.compile(record.settings,record);
       result.report.routeChanges=changes.compare(prior,result.private.dancers);
     }else if(action==='adjust'){
       result=adjustment.adjust(data.record,data.edit,progress,data.history);
