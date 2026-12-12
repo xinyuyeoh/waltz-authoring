@@ -1,4 +1,4 @@
-import {localFetch} from './local-api.js?v=23bd5ce91e0fb19e';
+import {localFetch} from './local-api.js?v=af6941d24cbdcc10';
 import {parseTransfer} from './transfer.js';
 let transfer=null;
 const $=id=>document.getElementById(id),clone=x=>structuredClone(x),ARROWS=['↑','→','↓','←'],NAMES={intro:'入门',easy:'简单',medium:'中等',hard:'困难'},COLORS=WaltzOverview.colors;

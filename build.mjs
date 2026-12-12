@@ -23,9 +23,9 @@ fs.copyFileSync('src/sample.json',out+'/sample.json');
 fs.writeFileSync(out+'/local-api.js',read('src/local-api.js').replaceAll('__WALTZ_VERIFIER_BUILD__',version));
 // Keep the page, verification worker and solver on the same release even
 // when a static host caches individual JS files across deployments.
-const release=crypto.createHash('sha256').update(version).update(read(out+'/app.js')).update(read(out+'/style.css')).update(read(out+'/index.html')).digest('hex').slice(0,16);
+const release=crypto.createHash('sha256').update(version).update(read(out+'/app.js')).update(read(out+'/route-overview.js')).update(read(out+'/style.css')).update(read(out+'/index.html')).digest('hex').slice(0,16);
 for(const [file,deps] of Object.entries({
-  'index.html':['rules.js','app.js','style.css'],
+  'index.html':['rules.js','app.js','style.css','route-overview.js'],
   'app.js':['local-api.js'],
   'local-api.js':['engine-worker.js'],
   'engine-worker.js':['solver.js']

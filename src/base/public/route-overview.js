@@ -1,12 +1,71 @@
-/* The Demo's twenty independent route lanes: numbers identify teams, never steps. */
+/* Twenty teams share one board. Outside numbers identify their entry gates. */
 (function(root){
   const colors=['#60d8ff','#ffc15a','#80eea0','#ec94ff','#ff917c','#a7adff','#d7f057','#42e2c4','#ff80bc','#82adff','#ffe49a','#bd91ff','#53c67d','#ffad55','#c4f8ff','#ffadcb','#a5d857','#47b6ef','#dfc2ff','#fff5d6'];
   const lanes=[4,11,18,5,12,19,7,14,1,8,13,17,3,9,0,15,10,2,16,6];
   const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad=id=>String(id).padStart(2,'0');
+  // Assign one horizontal offset per column and one vertical offset per row.
+  // Teams sharing a landing or tap get different tracks through that cell.
+  function planOffsets(p,rules){
+    const n=p.size,visitors=Array.from({length:n*n},()=>new Set());
+    const mark=(id,[x,y])=>{if(x>=0&&x<n&&y>=0&&y<n)visitors[y*n+x].add(id);};
+    for(const t of p.dancers){
+      t.points.slice(1).forEach(q=>mark(t.id,q));
+      t.split.forEach((axis,j)=>{
+        const q=t.points[3*j+3];
+        if(q&&Number.isInteger(axis)&&axis>=0&&axis<4)rules.splitFeet(q,axis).forEach(foot=>mark(t.id,foot));
+      });
+    }
+    function trackOffsets(cells,order){
+      const neighbors=new Map();
+      for(const ids of cells)for(const id of ids){
+        if(!neighbors.has(id))neighbors.set(id,new Set());
+        for(const other of ids)if(other!==id)neighbors.get(id).add(other);
+      }
+      const slots=new Map(),pending=new Set(neighbors.keys());
+      // Each connected group can center its own tracks. Independent groups
+      // do not consume room on opposite ends of a long row or column.
+      while(pending.size){
+        const component=[],queue=[pending.values().next().value];
+        for(const id of queue){
+          if(!pending.delete(id))continue;
+          component.push(id);
+          queue.push(...neighbors.get(id));
+        }
+        const color=new Map(),available=new Set(component);
+        const preference=id=>order[(id-1)%order.length];
+        const compare=(a,b)=>neighbors.get(b).size-neighbors.get(a).size||preference(a)-preference(b);
+        while(available.size){
+          let next,occupied;
+          for(const id of available){
+            const used=new Set([...neighbors.get(id)].filter(other=>color.has(other)).map(other=>color.get(other)));
+            if(next===undefined||used.size>occupied.size||used.size===occupied.size&&compare(id,next)<0){
+              next=id;occupied=used;
+            }
+          }
+          let lane=0;
+          while(occupied.has(lane))lane++;
+          color.set(next,lane);available.delete(next);
+        }
+        const last=Math.max(...color.values()),gap=Math.min(14,60/Math.max(1,last));
+        for(const [id,lane] of color)slots.set(id,(lane-last/2)*gap);
+      }
+      return slots;
+    }
+    const horizontal=[],vertical=[],ids=p.dancers.map(t=>t.id).sort((a,b)=>a-b);
+    for(let k=0;k<n;k++){
+      horizontal.push(trackOffsets(visitors.slice(k*n,(k+1)*n),lanes));
+      vertical.push(trackOffsets(Array.from({length:n},(_,y)=>visitors[y*n+k]),ids));
+    }
+    return (id,[x,y])=>[(vertical[x]?.get(id)??0)/100,(horizontal[y]?.get(id)??0)/100];
+  }
   function svg(p,{focus=null,exporting=false,title='',subtitle=''}={}){
     const n=p.size,W=900,H=exporting?1100:900,M=100,B=700,S=B/n;
-    const at=(t,q)=>{const i=(t.id-1)%20;return [M+(q[0]+.5+(i-9.5)*.034)*S,M+(q[1]+.5+(lanes[i]-9.5)*.034)*S];};
+    const rules=createWaltzRules(n),offset=planOffsets(p,rules);
+    const at=(t,q)=>{
+      const [dx,dy]=offset(t.id,q);
+      return [M+(q[0]+.5+dx)*S,M+(q[1]+.5+dy)*S];
+    };
     const line=(a,b,c,w,dash='')=>`<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${dash?`stroke-dasharray="${dash}"`:''}/>`;
     const text=(value,x,y,size,color,extra='')=>`<text x="${x}" y="${y}" fill="${color}" font-size="${size}" text-anchor="middle" dominant-baseline="central" font-family="Arial,PingFang SC,sans-serif" font-weight="600" ${extra}>${escape(value)}</text>`;
     let out=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="20组舞队同屏路径总览，外侧数字为舞队编号，入场箭头指向进入格" data-overview="true"><rect width="${W}" height="${H}" rx="8" fill="#06131f"/>`;
@@ -17,16 +76,27 @@
       const i=(t.id-1)%20,c=colors[i],active=t.id===focus,muted=focus!==null&&!active,points=t.points.slice(1),w=active?Math.max(3.5,29/n):Math.max(1.6,17/n),edges=new Set();
       const edge=(a,b)=>[String(a),String(b)].sort().join('/');
       out+=`<g data-route-team="${t.id}" opacity="${muted?.13:1}">`;
+      const arrows=new Map();
       for(let j=1;j<points.length;j++){
-        const a=at(t,points[j-1]),b=at(t,points[j]);edges.add(edge(points[j-1],points[j]));
-        out+=line(a,b,'#030a12',w+2.4)+line(a,b,c,w);
-        const dx=b[0]-a[0],dy=b[1]-a[1],angle=Math.atan2(dy,dx)*180/Math.PI,x=a[0]+dx*.60,y=a[1]+dy*.60,h=active?7.5:5.6;
+        const from=points[j-1],to=points[j],key=edge(from,to),a=at(t,from),b=at(t,to);
+        if(!edges.has(key)){
+          edges.add(key);
+          out+=line(a,b,'#030a12',w+2.4)+line(a,b,c,w);
+        }
+        arrows.set(from+'>'+to,{a,b,reverse:to+'>'+from});
+      }
+      // Draw each direction once, after its road. A return trip gets two
+      // distinct arrows toward opposite ends of the same segment.
+      for(const {a,b,reverse} of arrows.values()){
+        const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy);
+        const along=arrows.has(reverse)?.74:.60;
+        const angle=Math.atan2(dy,dx)*180/Math.PI,x=a[0]+dx*along,y=a[1]+dy*along,h=Math.min(active?7.5:5.6,distance*.19);
         out+=`<path d="M${-h} ${-h*.72}L${h} 0L${-h} ${h*.72}L${-h*.45} 0Z" transform="translate(${x} ${y}) rotate(${angle})" fill="${c}" stroke="#06131f" stroke-width=".7"/>`;
       }
       for(let j=0;j<t.split.length;j++){
-        const q=t.points[3*j+3];if(!q)continue;
-        for(const foot of createWaltzRules(n).splitFeet(q,t.split[j])){
-          const a=at(t,q),b=at(t,foot);
+        const q=t.points[3*j+3],axis=t.split[j];if(!q||!Number.isInteger(axis)||axis<0||axis>3)continue;
+        for(const foot of rules.splitFeet(q,axis)){
+          const a=at(t,q),b=[a[0]+(foot[0]-q[0])*S,a[1]+(foot[1]-q[1])*S];
           if(edges.has(edge(q,foot))){const axis=q[0]===foot[0]?0:1;a[axis]+=w*2.2;b[axis]+=w*2.2;}
           out+=line(a,b,'#06131f',w+2,'6 5')+`<g opacity="${active?1:.45}">`+line(a,b,c,Math.max(1.3,w*.8),'6 5')+'</g>';
           const r=active?4.5:3;out+=`<rect x="${b[0]-r}" y="${b[1]-r}" width="${r*2}" height="${r*2}" rx="1.2" opacity="${active?1:.65}" fill="#06131f" stroke="${c}" stroke-width="${active?2:1.5}"/>`;
