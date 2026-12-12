@@ -1,4 +1,4 @@
-import {localFetch} from './local-api.js?v=0f326f9bb8de33bb';
+import {localFetch} from './local-api.js?v=9aac766053ec1a3d';
 import {parseTransfer} from './transfer.js';
 let transfer=null;
 const $=id=>document.getElementById(id),clone=x=>structuredClone(x),ARROWS=['↑','→','↓','←'],NAMES={intro:'入门',easy:'简单',medium:'中等',hard:'困难'},COLORS=WaltzOverview.colors;
@@ -495,6 +495,10 @@ $('details').onclick=()=>{const r=state.bundle.report;modal('校验与舞步详�
 $('dance').onclick=()=>{const p=state.bundle.private,t=p.dancers[+$('team').value],trace=createWaltzRules(p.size).submissionTrace(p,t);if(trace.failure||trace.error){status(trace.failure?.reason||trace.error,true);return;}const events=[trace.initial,...trace.steps.flatMap(s=>[s.land,s.split,s.exit].filter(Boolean))];let index=0;modal(`${String(t.id).padStart(2,'0')}号舞队 · 舞步校验`, '<p>落脚触发箭头 → 每3步双分点地 → 激光平移 → 收腿 → 离场。以下逐事件查看校验状态。</p><div class="step-strip"><button id="play">自动播放</button><button id="prevEvent">上一事件</button><button id="nextEvent">下一事件</button><span id="eventLabel"></span></div><div id="playback" class="playback-svg"></div>');
   const draw=()=>{$('eventLabel').textContent=`第 ${events[index].step} 步 · ${{start:'盘外待入场',land:'落脚及平移完成',split:'双分点地平移完成',exit:'离场'}[events[index].kind]} · ${index+1}/${events.length}`;$('playback').innerHTML=boardSVG(p,{mode:'dots',team:+$('team').value,event:events[index]});};
   $('prevEvent').onclick=()=>{index=Math.max(0,index-1);draw();};$('nextEvent').onclick=()=>{index=Math.min(events.length-1,index+1);draw();};$('play').onclick=()=>{if(playTimer){clearInterval(playTimer);playTimer=null;$('play').textContent='自动播放';}else{$('play').textContent='暂停';playTimer=setInterval(()=>{index=(index+1)%events.length;draw();},850);}};draw();};
+function questionFilename(puzzle, kind, dots = puzzle.dots) {
+  const suffix = {private: '', contestant: '-选手配置', stage: '-舞台配置', edit: '-编辑配置'}[kind];
+  return `1-${dots.length}红点${puzzle.givens.length}箭头${suffix}.json`;
+}
 function download(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('portable').onclick=run(()=>{
   ensure();
@@ -502,7 +506,7 @@ $('portable').onclick=run(()=>{
   const file={format:'waltz-edit/1',private:state.bundle.private};
   if(pendingEdits())file.edit={dots:draft.dots,dancers:draft.dancers,target:$('target').value,explicit:targetExplicit,team:+$('team').value};
   parseTransfer(file);
-  download(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}),'命运华尔兹-'+state.questionId.slice(0,8)+'-编辑配置.json');
+  download(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}),questionFilename(file.private, 'edit', file.edit?.dots));
   status('已保存编辑配置，含标准答案。换设备后点击「导入配置」继续修改。');
 });
 function checkExport(){
@@ -535,7 +539,7 @@ async function exportJSON(kind){
   const response=await exportResponse(await localFetch('/api/export?'+query)),record=await response.json();
   if(record.questionId!==context.questionId||record.revision!==context.revision)throw Error('导出内容与页面题目不一致，已停止。');
   await validateExport(context);
-  download(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}),`${context.questionId}-r${context.revision}-${kind}.json`);
+  download(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}),questionFilename(context.puzzle, kind));
 }
 async function exportPNG(renderSVG,suffix){
   const context=exportContext();await validateExport(context);
