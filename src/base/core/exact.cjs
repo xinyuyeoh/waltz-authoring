@@ -10,7 +10,9 @@ function prepare(config,board,deadline){
  let certifiedPrefix=false;
  // Extra public arrows preserve a single-layer proof. Use them as a warm
  // start only, leaving opening deductions hidden where possible.
- if(config.difficulty==='intro'&&p.givens?.length<config.clueCount){
+ if(config.clueCount===config.size**2){
+  p.givens=Array.from(p.arrows,(dir,i)=>[i,dir]);
+ }else if(config.difficulty==='intro'&&p.givens?.length<config.clueCount){
   const G=api.engine.WaltzGraded,cells=p.givens.map(([i])=>i),center=I.centerIndex(config.size);
   if(config.pinCenter&&!cells.includes(center))cells.push(center);
   const direct=new Set(G.opening(p).direct.map(x=>x.cell));
@@ -20,7 +22,10 @@ function prepare(config,board,deadline){
     const d=G.distribution(config.size,[...cells,i],config.clueCount);
     return Number(direct.has(i))*1000+(config.disperse?100*d.excess+d.crowd:0);
    };
-   cells.push(choices.sort((a,b)=>cost(a)-cost(b))[0]);
+   const next=config.disperse
+    ? choices.map(i=>({i,score:cost(i)})).sort((a,b)=>a.score-b.score)[0].i
+    : choices.find(i=>!direct.has(i))??choices[0];
+   cells.push(next);
   }
   p.givens=cells.map(i=>[i,p.arrows[i]]);
  }
@@ -87,6 +92,9 @@ function prepare(config,board,deadline){
 }
 async function generate(config,onProgress=()=>{},options={}){
  const api=require('./index.cjs'),s=api.settings(config),{WaltzInference:I,WaltzShort:S,WaltzLevelLayouts:L}=api.engine;
+ if(s.clueCount===s.size**2&&s.difficulty!=='intro'){
+  throw Error('全部箭头已公开，待推理格数为 0。此设置仅适用于入门难度。');
+ }
  const solve=options.solve||((input)=>Runtime.solve(input,{signal:options.signal,onProgress}));
  if(!options.solve&&!Runtime.status().ready)throw Object.assign(Error(Runtime.status().message),{code:'SOLVER_NOT_READY'});
  const budget=options.budgetMs??(s.retry?150000:115000),deadline=Date.now()+budget,start=Date.now(),scope=I.proofLimit(s.difficulty);

@@ -84,7 +84,7 @@ async function solve(data) {
   const { board, rows, families, settings: s, seed = 1 } = data;
   const { size, clueCount: count } = s, n = size * size;
   const limit = s.difficulty === "intro" ? 4 : 5;
-  check(Number.isInteger(size) && size >= 5 && size <= 16 && board.size === size && inRange(count, n) && (size !== 7 || count <= 20), "\u76D8\u9762\u6216\u516C\u5F00\u6570\u91CF\u8D8A\u754C");
+  check(Number.isInteger(size) && size >= 5 && size <= 16 && board.size === size && Number.isInteger(count) && count >= 0 && count <= n, "\u76D8\u9762\u6216\u516C\u5F00\u6570\u91CF\u8D8A\u754C");
   check(board.arrows.length === n && board.arrows.every((d) => inRange(d, 4)) && rows.length >= 1 && rows.length <= 8e3, "\u7BAD\u5934\u6216\u5019\u9009\u6570\u91CF\u4E0D\u7B26");
   const model = new CpModel();
   const routes = rows.map(() => model.newBoolVar()), clues = list(n, () => model.newBoolVar());

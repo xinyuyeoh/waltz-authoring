@@ -31,7 +31,7 @@ async function compare(name, change, feasible, inspect=()=>{}){
     assert.equal(!!r.selection,feasible,name);
     if(feasible){
       assert.equal(r.selection.selectedRows.length,20);
-      assert.deepEqual(r.selection.publicCells,ids(23));
+      assert.deepEqual(r.selection.publicCells,ids(data.settings.clueCount));
       inspect(r,data);
     }
   }
@@ -102,12 +102,32 @@ try{
     assert.ok(r.selection.selectedRows.includes(20)&&r.selection.selectedRows.includes(21));
   });
   await assert.rejects(solve({...fixture(),protocol:'wrong'}),/协议/);
-  await assert.rejects(solve({...fixture(),settings:{size:7,clueCount:21}}),/越界/);
+  function sevenBySeven(d, count) {
+    d.board = {size:7, arrows:Array(49).fill(0)};
+    Object.assign(d.settings, {size:7, clueCount:count});
+    d.hints.publicCells = ids(count);
+    d.rows.forEach((row,i) => { row.cells = ids(49).filter(cell => cell % 20 === i); });
+    d.families.forEach((family,i) => {
+      family.witnesses = d.rows[i].cells.filter(cell => cell >= count)
+        .flatMap(cell => [1,2,3].map(dir => ({cell, dir, deps:[]})));
+    });
+  }
+  for (const count of [0,21,49]) {
+    await compare(`7x7 with ${count} public arrows`, d => sevenBySeven(d,count), true);
+  }
+  for (const count of [-1,21.5,50]) {
+    const d=fixture();
+    sevenBySeven(d,0);
+    d.settings.clueCount=count;
+    await assert.rejects(solve(d),/越界/);
+    if(native) await assert.rejects(native.solve(d),/越界/);
+  }
   const wrongCenter=fixture();wrongCenter.settings.centerDir=1;
   await assert.rejects(solve(wrongCenter),/中心/);
   if(process.argv.includes('--generate')){
     const api=(await import('../../出题端/core/index.cjs')).default;
-    const output=await api.generate({size:7,minSteps:10,maxSteps:15,teamCount:20,clueCount:20,difficulty:'intro'},console.log,{solve,perSolveSeconds:10});
+    const output=await api.generate({size:7,minSteps:10,maxSteps:15,teamCount:20,clueCount:30,difficulty:'intro'},console.log,{solve,perSolveSeconds:10});
+    assert.equal(output.private.givens.length,30);
     assert.equal(output.report.exactSolver.used,true);
     assert.equal(output.private.settings.minDots,30);
     assert.ok(output.private.dots.length>=30&&output.private.dots.length<=output.report.exactSolver.solverDotCount);

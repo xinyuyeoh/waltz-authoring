@@ -3,7 +3,7 @@
   const maxTeams=20,maxVisitors=5,minSteps=5,maxSteps=10,proofSteps=5,ruleVersion=20;
   // For an even board, disclose the upper-left of the four central cells.
   const centerIndex=size=>Math.floor((size-1)/2)*(size+1);
-  const maxClues=size=>size*size-1;
+  const maxClues=size=>size*size;
   const validCount=(size,n)=>Number.isInteger(n)&&n>=0&&n<=maxClues(size);
   // Legacy puzzles stored only the public centre direction. An explicit []
   // means that even the centre must be inferred.

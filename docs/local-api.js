@@ -1,7 +1,7 @@
 // All API operations stay on this device. Only the bundled sample and worker
 // assets are fetched over the network. No imported report or approval is trusted.
 const VERSION = 'waltz-web-verification/2';
-const BUILD = '518df3420b13285c6dcbbe7d32efc67a7c13dbb5baf51e58a17014bc35015c28';
+const BUILD = 'd252a21cd1ef5aaddaf7604c749b989a4c1260e79bc9d0695db7f3a62ac55eb0';
 const DB_NAME = 'waltz-authoring-online';
 const session = crypto.randomUUID();
 const tiers = ['intro', 'easy', 'medium', 'hard'];
@@ -26,8 +26,8 @@ function settings(input) {
     fail('红点下限须为 '+floor+'–'+slots+' 的整数');
   if (s.teamCount !== 20 || !Number.isSafeInteger(s.minSteps) || !Number.isSafeInteger(s.maxSteps)
     || s.minSteps < 5 || s.maxSteps < s.minSteps) fail('舞步下限须为至少 5 的整数，且不能超过上限');
-  if (!Number.isInteger(s.clueCount) || s.clueCount < 0 || s.clueCount >= s.size ** 2) fail('公开格数越界');
-  if (s.size === 7 && s.clueCount > 20) fail('7×7 盘面最多公开 20 格箭头');
+  if (!Number.isInteger(s.clueCount) || s.clueCount < 0 || s.clueCount > s.size ** 2)
+    fail('公开箭头数须为 0–'+s.size**2+' 的整数，每格可公开一个箭头。');
   if (!tiers.includes(s.difficulty)) fail('请选择四档难度之一');
   if (s.centerDir !== undefined) {
     if (![0,1,2,3].includes(s.centerDir)) fail('中心方向须为 0–3');
@@ -226,7 +226,7 @@ async function commit(action, before, result) {
   });
 }
 function begin(action, data, before, release) {
-  const worker = new Worker(new URL('./engine-worker.js?v=9aac766053ec1a3d',import.meta.url),{type:'module'});
+  const worker = new Worker(new URL('./engine-worker.js?v=23bd5ce91e0fb19e',import.meta.url),{type:'module'});
   const item = job = {id:crypto.randomUUID(),status:'running',text:'正在计算并完整复核…'};
   let settling = false;
   function finish(status,text,code) {

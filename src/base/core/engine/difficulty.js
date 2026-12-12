@@ -433,11 +433,11 @@
     }
     if(known.size!==puzzle.size**2)return {error:'推理未覆盖全盘。'};
     const first=grade.path[0];
-    if(!first)return {error:'分档题至少需要一个待填格。'};
-    const start=evidence(first);
+    if(!first&&level!=='intro')return {error:'所选难度需要待推理的格子。'};
+    const start=first?evidence(first):{pair:[],steps:0};
     if(start.steps>root.WaltzInference.proofLimit(puzzle))return {error:'这道题缺少规定步数内的推理入口。'};
     puzzle.grade=grade;
-    puzzle.early={...start,cells:[first.cell],joint:[]};
+    puzzle.early={...start,cells:first?[first.cell]:[],joint:[]};
     return {puzzle};
   }
   root.WaltzDifficulty={openingTests,names,measure,engine,summary,attach,evidence,lastUsed,certify};

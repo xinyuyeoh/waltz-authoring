@@ -20,8 +20,8 @@ function settings(input={}){
   check(Number.isSafeInteger(s.minDots)&&s.minDots>=floor&&s.minDots<=slots,'红点下限须为 '+floor+'–'+slots+' 的整数');
   check(s.teamCount===20&&Number.isSafeInteger(s.maxSteps)&&s.maxSteps>=5,'需要 20 组，步数上限至少 5');
   check(Number.isSafeInteger(s.minSteps)&&s.minSteps>=5&&s.minSteps<=s.maxSteps,'舞步下限须为至少 5 的整数，且不能超过上限');
-  check(Number.isInteger(s.clueCount)&&s.clueCount>=0&&s.clueCount<s.size**2,'公开格数越界');
-  check(s.size!==7||s.clueCount<=20,'7×7盘面最多公开20格箭头');
+  check(Number.isInteger(s.clueCount)&&s.clueCount>=0&&s.clueCount<=s.size**2,
+    '公开箭头数须为 0–'+s.size**2+' 的整数，每格可公开一个箭头。');
   check(['intro','easy','medium','hard'].includes(s.difficulty),'请选择入门、简单、中等或困难；不限难度已停用，旧题须按明确难度重新校验。');
   for(const k of ['pinCenter','disperse','retry'])check(typeof s[k]==='boolean',k+' 须为布尔值');
   if(s.centerDir!==undefined){check([0,1,2,3].includes(s.centerDir),'中心方向须为 0–3');s.pinCenter=true;}
@@ -62,7 +62,7 @@ function compile(config,board){
     singleLayerTotal:single.rounds.size,level:grade?.level??null,depthCounts:grade?.counts??null,
     lastEvidenceStep:grade?Object.fromEntries(D.lastUsed(grade)):null,
     proofSteps:limit,uniqueWithinProofLimit:true,uniqueFromFirstFive:true,...(limit===4?{uniqueFromFirstFour:true}:{}),fullReplayPassed:true,
-    warnings:[...(opening.direct.length<2?['开局直推不足两格']:[]),
+    warnings:[...(size**2-cells.length>=2&&opening.direct.length<2?['开局直推不足两格']:[]),
       ...(s.disperse&&spread.excess?['分布目标未完全满足']:[]),
       ...(!grade?[`未取得分档证明，已通过前${limit}步唯一解搜索`]:[])],
     proof:grade??I.explain(p)

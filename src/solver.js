@@ -95,7 +95,7 @@ export async function solve(data) {
   const {size, clueCount:count} = s, n = size*size;
   const limit = s.difficulty === 'intro' ? 4 : 5;
   check(Number.isInteger(size) && size>=5 && size<=16 && board.size===size &&
-    inRange(count,n) && (size!==7 || count<=20), '盘面或公开数量越界');
+    Number.isInteger(count) && count >= 0 && count <= n, '盘面或公开数量越界');
   check(board.arrows.length===n && board.arrows.every(d=>inRange(d,4)) &&
     rows.length>=1 && rows.length<=8000, '箭头或候选数量不符');
 

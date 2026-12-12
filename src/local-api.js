@@ -26,8 +26,8 @@ function settings(input) {
     fail('红点下限须为 '+floor+'–'+slots+' 的整数');
   if (s.teamCount !== 20 || !Number.isSafeInteger(s.minSteps) || !Number.isSafeInteger(s.maxSteps)
     || s.minSteps < 5 || s.maxSteps < s.minSteps) fail('舞步下限须为至少 5 的整数，且不能超过上限');
-  if (!Number.isInteger(s.clueCount) || s.clueCount < 0 || s.clueCount >= s.size ** 2) fail('公开格数越界');
-  if (s.size === 7 && s.clueCount > 20) fail('7×7 盘面最多公开 20 格箭头');
+  if (!Number.isInteger(s.clueCount) || s.clueCount < 0 || s.clueCount > s.size ** 2)
+    fail('公开箭头数须为 0–'+s.size**2+' 的整数，每格可公开一个箭头。');
   if (!tiers.includes(s.difficulty)) fail('请选择四档难度之一');
   if (s.centerDir !== undefined) {
     if (![0,1,2,3].includes(s.centerDir)) fail('中心方向须为 0–3');

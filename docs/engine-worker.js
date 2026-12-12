@@ -839,7 +839,7 @@ globalThis.createWaltzRules=createWaltzRules;
   const maxTeams=20,maxVisitors=5,minSteps=5,maxSteps=10,proofSteps=5,ruleVersion=20;
   // For an even board, disclose the upper-left of the four central cells.
   const centerIndex=size=>Math.floor((size-1)/2)*(size+1);
-  const maxClues=size=>size*size-1;
+  const maxClues=size=>size*size;
   const validCount=(size,n)=>Number.isInteger(n)&&n>=0&&n<=maxClues(size);
   // Legacy puzzles stored only the public centre direction. An explicit []
   // means that even the centre must be inferred.
@@ -1754,11 +1754,11 @@ globalThis.createWaltzRules=createWaltzRules;
     }
     if(known.size!==puzzle.size**2)return {error:'推理未覆盖全盘。'};
     const first=grade.path[0];
-    if(!first)return {error:'分档题至少需要一个待填格。'};
-    const start=evidence(first);
+    if(!first&&level!=='intro')return {error:'所选难度需要待推理的格子。'};
+    const start=first?evidence(first):{pair:[],steps:0};
     if(start.steps>root.WaltzInference.proofLimit(puzzle))return {error:'这道题缺少规定步数内的推理入口。'};
     puzzle.grade=grade;
-    puzzle.early={...start,cells:[first.cell],joint:[]};
+    puzzle.early={...start,cells:first?[first.cell]:[],joint:[]};
     return {puzzle};
   }
   root.WaltzDifficulty={openingTests,names,measure,engine,summary,attach,evidence,lastUsed,certify};
@@ -5586,7 +5586,9 @@ var require_exact = __commonJS({
       const api2 = require_core(), { WaltzInference: I, WaltzLong: Long, WaltzShort: S } = api2.engine, r = api2.engine.createWaltzRules(config.size);
       const p = { ...board, difficulty: config.difficulty, minSteps: config.minSteps, maxSteps: config.maxSteps }, teams = [], seen = /* @__PURE__ */ new Set();
       let certifiedPrefix = false;
-      if (config.difficulty === "intro" && p.givens?.length < config.clueCount) {
+      if (config.clueCount === config.size ** 2) {
+        p.givens = Array.from(p.arrows, (dir, i) => [i, dir]);
+      } else if (config.difficulty === "intro" && p.givens?.length < config.clueCount) {
         const G = api2.engine.WaltzGraded, cells = p.givens.map(([i]) => i), center = I.centerIndex(config.size);
         if (config.pinCenter && !cells.includes(center)) cells.push(center);
         const direct = new Set(G.opening(p).direct.map((x) => x.cell));
@@ -5596,7 +5598,8 @@ var require_exact = __commonJS({
             const d = G.distribution(config.size, [...cells, i], config.clueCount);
             return Number(direct.has(i)) * 1e3 + (config.disperse ? 100 * d.excess + d.crowd : 0);
           };
-          cells.push(choices.sort((a, b) => cost(a) - cost(b))[0]);
+          const next = config.disperse ? choices.map((i) => ({ i, score: cost(i) })).sort((a, b) => a.score - b.score)[0].i : choices.find((i) => !direct.has(i)) ?? choices[0];
+          cells.push(next);
         }
         p.givens = cells.map((i) => [i, p.arrows[i]]);
       }
@@ -5673,6 +5676,9 @@ var require_exact = __commonJS({
     async function generate(config, onProgress = () => {
     }, options = {}) {
       const api2 = require_core(), s = api2.settings(config), { WaltzInference: I, WaltzShort: S, WaltzLevelLayouts: L } = api2.engine;
+      if (s.clueCount === s.size ** 2 && s.difficulty !== "intro") {
+        throw Error("\u5168\u90E8\u7BAD\u5934\u5DF2\u516C\u5F00\uFF0C\u5F85\u63A8\u7406\u683C\u6570\u4E3A 0\u3002\u6B64\u8BBE\u7F6E\u4EC5\u9002\u7528\u4E8E\u5165\u95E8\u96BE\u5EA6\u3002");
+      }
       const solve = options.solve || ((input) => Runtime.solve(input, { signal: options.signal, onProgress }));
       if (!options.solve && !Runtime.status().ready) throw Object.assign(Error(Runtime.status().message), { code: "SOLVER_NOT_READY" });
       const budget = options.budgetMs ?? (s.retry ? 15e4 : 115e3), deadline = Date.now() + budget, start = Date.now(), scope = I.proofLimit(s.difficulty);
@@ -5838,8 +5844,10 @@ var require_core = __commonJS({
       check(Number.isSafeInteger(s.minDots) && s.minDots >= floor && s.minDots <= slots, "\u7EA2\u70B9\u4E0B\u9650\u987B\u4E3A " + floor + "\u2013" + slots + " \u7684\u6574\u6570");
       check(s.teamCount === 20 && Number.isSafeInteger(s.maxSteps) && s.maxSteps >= 5, "\u9700\u8981 20 \u7EC4\uFF0C\u6B65\u6570\u4E0A\u9650\u81F3\u5C11 5");
       check(Number.isSafeInteger(s.minSteps) && s.minSteps >= 5 && s.minSteps <= s.maxSteps, "\u821E\u6B65\u4E0B\u9650\u987B\u4E3A\u81F3\u5C11 5 \u7684\u6574\u6570\uFF0C\u4E14\u4E0D\u80FD\u8D85\u8FC7\u4E0A\u9650");
-      check(Number.isInteger(s.clueCount) && s.clueCount >= 0 && s.clueCount < s.size ** 2, "\u516C\u5F00\u683C\u6570\u8D8A\u754C");
-      check(s.size !== 7 || s.clueCount <= 20, "7\xD77\u76D8\u9762\u6700\u591A\u516C\u5F0020\u683C\u7BAD\u5934");
+      check(
+        Number.isInteger(s.clueCount) && s.clueCount >= 0 && s.clueCount <= s.size ** 2,
+        "\u516C\u5F00\u7BAD\u5934\u6570\u987B\u4E3A 0\u2013" + s.size ** 2 + " \u7684\u6574\u6570\uFF0C\u6BCF\u683C\u53EF\u516C\u5F00\u4E00\u4E2A\u7BAD\u5934\u3002"
+      );
       check(["intro", "easy", "medium", "hard"].includes(s.difficulty), "\u8BF7\u9009\u62E9\u5165\u95E8\u3001\u7B80\u5355\u3001\u4E2D\u7B49\u6216\u56F0\u96BE\uFF1B\u4E0D\u9650\u96BE\u5EA6\u5DF2\u505C\u7528\uFF0C\u65E7\u9898\u987B\u6309\u660E\u786E\u96BE\u5EA6\u91CD\u65B0\u6821\u9A8C\u3002");
       for (const k of ["pinCenter", "disperse", "retry"]) check(typeof s[k] === "boolean", k + " \u987B\u4E3A\u5E03\u5C14\u503C");
       if (s.centerDir !== void 0) {
@@ -5890,7 +5898,7 @@ var require_core = __commonJS({
         ...limit === 4 ? { uniqueFromFirstFour: true } : {},
         fullReplayPassed: true,
         warnings: [
-          ...opening.direct.length < 2 ? ["\u5F00\u5C40\u76F4\u63A8\u4E0D\u8DB3\u4E24\u683C"] : [],
+          ...size ** 2 - cells.length >= 2 && opening.direct.length < 2 ? ["\u5F00\u5C40\u76F4\u63A8\u4E0D\u8DB3\u4E24\u683C"] : [],
           ...s.disperse && spread.excess ? ["\u5206\u5E03\u76EE\u6807\u672A\u5B8C\u5168\u6EE1\u8DB3"] : [],
           ...!grade ? [`\u672A\u53D6\u5F97\u5206\u6863\u8BC1\u660E\uFF0C\u5DF2\u901A\u8FC7\u524D${limit}\u6B65\u552F\u4E00\u89E3\u641C\u7D22`] : []
         ],
@@ -6041,7 +6049,7 @@ self.onmessage = async ({ data: { action, data } }) => {
     let result;
     if (action === "generate") {
       progress("\u6B63\u5728\u52A0\u8F7D\u6D4F\u89C8\u5668\u6C42\u89E3\u5668\uFF0C\u9996\u6B21\u4F7F\u7528\u9700\u8981\u4E0B\u8F7D\u8BA1\u7B97\u6A21\u5757\u2026");
-      const { solve } = await import("./solver.js?v=9aac766053ec1a3d");
+      const { solve } = await import("./solver.js?v=23bd5ce91e0fb19e");
       result = await import_core.default.generate(data.settings, progress, { solve, perSolveSeconds: 12 });
     } else if (action === "import") {
       progress("\u6B63\u5728\u6839\u636E\u5B8C\u6574\u8DEF\u7EBF\u91CD\u65B0\u63A8\u7406\u5E76\u6838\u5BF9\u914D\u7F6E\u2026");

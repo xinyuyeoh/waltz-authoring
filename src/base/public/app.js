@@ -15,7 +15,7 @@ function generationBounds(saved){
   const n=+$('size').value;
   if(!Number.isInteger(n)||n<5||n>16)return;
   const min=dotFloor(n),max=dotCapacity(n),field=$('minDots');
-  $('clueCount').max=n===7?20:n*n-1;
+  $('clueCount').max=n*n;
   field.min=min;field.max=max;
   if(saved||generationSize!==n)field.value=Number.isInteger(saved?.minDots)?Math.max(min,Math.min(max,saved.minDots)):min;
   generationSize=n;
@@ -474,6 +474,9 @@ $('proof').onclick=()=>{
   const {private:p,report:r}=state.bundle,path=r.proof?.path;
   if(!Array.isArray(path)||!r.depthCounts||path.some(s=>!Number.isInteger(s.cell)||!Array.isArray(s.rejected))){
     modal('旧版推理报告','<p>此报告未取得四档证明或格式已过期，请选择明确难度重新验证。下面仅展示原始记录。</p><pre>'+esc(JSON.stringify(r.proof,null,2))+'</pre>');return;
+  }
+  if(path.length===0&&p.givens.length===p.size*p.size){
+    modal('逐格推理','<p>全部 '+p.givens.length+' 格箭头已公开，无需推理。</p>');return;
   }
   const known=Array(p.size*p.size).fill(-1);for(const [i,d]of p.givens)known[i]=d;
   const cards=path.map((s,i)=>{
